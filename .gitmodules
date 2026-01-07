@@ -1,0 +1,9 @@
+[submodule "rubberband"]
+	path = rubberband
+	url = git@github.com:breakfastquay/rubberband.git
+[submodule "World"]
+	path = World
+	url = https://github.com/mmorise/World
+[submodule "soundtouch"]
+	path = soundtouch
+	url = https://codeberg.org/soundtouch/soundtouch.git
