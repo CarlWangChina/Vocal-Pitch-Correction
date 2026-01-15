@@ -1,2 +1,16 @@
 pitch_rubberband/build/*
 data/*
+outputs/
+__pycache__/
+.idea
+ckpts/
+*.pyc
+*.wav
+.idea
+*.npy
+*.jit
+*.pt
+*.m4a
+*.mp3
+*.png
+*.out
