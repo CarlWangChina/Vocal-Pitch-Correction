@@ -8,6 +8,8 @@ from textgrid import TextGrid
 import numpy as np
 from difflib import SequenceMatcher
 from scipy.optimize import linear_sum_assignment
+import argparse
+
 
 CURRENT_PATH = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.append(CURRENT_PATH)
@@ -211,7 +213,7 @@ def get_f0_delta(
         f0_ref_path, 
         f0_wav_path, 
         method="mean", #使用 "mean" 或 "median"
-        available_note_ratio=0.8, #纳入参考的音符比例（小于等于0表示所有的都使用）
+        available_note_ratio=0.6, #纳入参考的音符比例（小于等于0表示所有的都使用）
         ):
     with open(f0_ref_path, "r", encoding="utf-8") as f:
         f0_ref_lines = f.readlines()
@@ -335,47 +337,112 @@ def test_extract_phones():
                 f"{pb['end']:.6f}",
             ])
             
-
-def test_f0_replace():
-    ref = "/data/code/PythonProjects/DiffPitcher/outputs/test_denoise/norm_denoise/deecho_dereverb/5_2_像风一样_原唱干声_(Vocals)_(No Reverb).wav"
-    wav = "/data/code/PythonProjects/DiffPitcher/outputs/test_denoise/norm_denoise/deecho_dereverb/3_4_像风一样_558分_用户干声_(Vocals)_(No Reverb).wav"
-    out = "/data/code/PythonProjects/DiffPitcher/outputs/samoye_output/像风一样_samoye_f0_replace.wav"
-    # get_pitch(ref, pitch)
-    # do_samoye(wav, wav, out, shift=0, pit_path=pitch)
-    render_f0_replace(
-        ref,
-        wav,
-        out,
-        use_f0_compare=True,
-        compare_method="median",
-        available_note_ratio=0.3
+def main():
+    parser = argparse.ArgumentParser(
+        description="Samoye-based pitch / f0 alignment toolkit"
+    )
+    subparsers = parser.add_subparsers(
+        dest="command", required=True
     )
 
-def test_mfa_f0_match():
-    ref = "/data/code/PythonProjects/DiffPitcher/outputs/test_denoise/norm_denoise/deecho_dereverb/5_2_像风一样_原唱干声_(Vocals)_(No Reverb).wav"
-    wav = "/data/code/PythonProjects/DiffPitcher/outputs/test_denoise/norm_denoise/deecho_dereverb/3_4_像风一样_558分_用户干声_(Vocals)_(No Reverb).wav"
-    # pitch = "/data/code/PythonProjects/DiffPitcher/outputs/samoye_output/像风一样_samoye.pitch.txt"
-    f0_ref = "/data/code/PythonProjects/DiffPitcher/outputs/samoye_output/mfa匹配f0时间/f0_ref.txt"
-    f0_wav = "/data/code/PythonProjects/DiffPitcher/outputs/samoye_output/mfa匹配f0时间/f0_wav.txt"
-    f0_out = "/data/code/PythonProjects/DiffPitcher/outputs/samoye_output/mfa匹配f0时间/f0_out.txt"
-    # get_pitch(ref, f0_ref)
-    # get_pitch(wav, f0_wav)
-    out = "/data/code/PythonProjects/DiffPitcher/outputs/samoye_output/mfa匹配f0时间/像风一样_samoye.wav"
-    # pm_ref = load_textgrid("/data/code/PythonProjects/DiffPitcher/outputs/samoye_output/mfa匹配f0时间/output_ref/song.TextGrid")
-    # pm_wav = load_textgrid("/data/code/PythonProjects/DiffPitcher/outputs/samoye_output/mfa匹配f0时间/output_wav/song.TextGrid")
-    # pm_ref = [(tier.minTime, tier.maxTime, tier.mark) for tier in pm_ref[0]]
-    # pm_wav = [(tier.minTime, tier.maxTime, tier.mark) for tier in pm_wav[0]]
-    # matches = match_words(pm_wav, pm_ref, max_time_diff=2)
-    # print("Matched words:", matches)
-    f0_match_using_mfa(
-        "/data/code/PythonProjects/DiffPitcher/outputs/samoye_output/mfa匹配f0时间/output_ref/song.TextGrid",
-        "/data/code/PythonProjects/DiffPitcher/outputs/samoye_output/mfa匹配f0时间/output_wav/song.TextGrid",
-        f0_ref,
-        f0_wav,
-        f0_out,
-        max_time_diff=2
+    # ========== samoye ==========
+    p_samoye = subparsers.add_parser(
+        "samoye", help="Run Samoye inference"
     )
-    do_samoye(wav, ref, out, shift=0, pit_path=f0_out)
-    
+    p_samoye.add_argument("--wav", required=True, help="Input wav")
+    p_samoye.add_argument("--ref", required=True, help="Reference speaker wav")
+    p_samoye.add_argument("--out", required=True, help="Output wav")
+    p_samoye.add_argument("--ppg", default=None)
+    p_samoye.add_argument("--vec", default=None)
+    p_samoye.add_argument("--pit", default=None)
+    p_samoye.add_argument("--shift", type=float, default=0)
+
+    # ========== f0-replace ==========
+    p_f0 = subparsers.add_parser(
+        "f0-replace", help="Replace wav f0 using reference"
+    )
+    p_f0.add_argument("--ref", required=True, help="Reference wav")
+    p_f0.add_argument("--wav", required=True, help="Target wav")
+    p_f0.add_argument("--out", required=True, help="Output wav")
+
+    p_f0.add_argument("--f0-ref", default=None)
+    p_f0.add_argument("--f0-wav", default=None)
+    p_f0.add_argument("--f0-out", default=None)
+
+    p_f0.add_argument(
+        "--use-f0-compare", action="store_true",
+        help="Enable octave auto matching"
+    )
+    p_f0.add_argument(
+        "--compare-method", choices=["mean", "median"],
+        default="median"
+    )
+    p_f0.add_argument(
+        "--available-note-ratio", type=float, default=0.3
+    )
+
+    # ========== mfa-f0-match ==========
+    p_mfa = subparsers.add_parser(
+        "mfa-f0-match", help="Match f0 using MFA TextGrid"
+    )
+    p_mfa.add_argument("--ref", required=True, help="Reference wav")
+    p_mfa.add_argument("--wav", required=True, help="Target wav")
+    p_mfa.add_argument("--out", required=True, help="Output wav")
+
+    p_mfa.add_argument("--ref-textgrid", required=True)
+    p_mfa.add_argument("--wav-textgrid", required=True)
+
+    p_mfa.add_argument("--f0-ref", required=True)
+    p_mfa.add_argument("--f0-wav", required=True)
+    p_mfa.add_argument("--f0-out", required=True)
+
+    p_mfa.add_argument(
+        "--max-time-diff", type=float, default=2.0
+    )
+
+    args = parser.parse_args()
+
+    # ========== dispatch ==========
+    if args.command == "samoye":
+        do_samoye(
+            wave_path=args.wav,
+            ref_path=args.ref,
+            out_path=args.out,
+            ppg_path=args.ppg,
+            vec_path=args.vec,
+            pit_path=args.pit,
+            shift=args.shift
+        )
+
+    elif args.command == "f0-replace":
+        render_f0_replace(
+            ref_wave_path=args.ref,
+            wav_wave_path=args.wav,
+            out_wave_path=args.out,
+            f0_ref_path=args.f0_ref,
+            f0_wav_path=args.f0_wav,
+            f0_out_path=args.f0_out,
+            use_f0_compare=args.use_f0_compare,
+            compare_method=args.compare_method,
+            available_note_ratio=args.available_note_ratio
+        )
+
+    elif args.command == "mfa-f0-match":
+        f0_match_using_mfa(
+            args.ref_textgrid,
+            args.wav_textgrid,
+            args.f0_ref,
+            args.f0_wav,
+            args.f0_out,
+            max_time_diff=args.max_time_diff
+        )
+        do_samoye(
+            args.wav,
+            args.ref,
+            args.out,
+            pit_path=args.f0_out,
+            shift=0
+        )
+
 if __name__ == "__main__":
-    test_f0_replace()
+    main()
