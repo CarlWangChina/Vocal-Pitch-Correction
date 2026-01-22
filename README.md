@@ -1,7 +1,6 @@
 # Vocal-Pitch-Correction
 Vocal-Pitch-Correction
 
-```text
 # 音频节奏对齐与《年轮》类失真问题解决方案全纪实
 
 ## 1. 问题背景与痛点分析
@@ -71,5 +70,3 @@ result_url = "http://172.16.5.99:8790/file/{}".format(result["downlodpath"])
 * 优先级 2 (Version 2)：利用 FunASR 接口完成字级切片与 Rubber Band 动态拉伸，解决句内语速不均问题，存为精修版本。
 
 最终目标：通过上述两步预处理，为后面的 samoye 自动修音预留最自然的对齐底材，确保《年轮》等歌曲不再“修崩”。
-
-```
