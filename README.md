@@ -52,6 +52,8 @@ result_url = "http://172.16.5.99:8790/file/{}".format(result["downlodpath"])
 1. 词级时间戳识别 (Force Alignment)：
    * 采用 FunASR 接口（跟松野直接要， 他还没给我）（弃用错误率较高的 MFA）对原唱和用户唱的音频进行识别。
    * 识别出每个字的开始进入时间和结束时间，形成详细的 CSV 映射表。
+   * <img width="492" height="790" alt="funasr结果表格" src="https://github.com/user-attachments/assets/abeb40ef-5a96-4ec6-a417-9959b356578c" />
+
 2. 局部非均匀拉伸：
    * 算法选择：采用 Rubber Band 或 PSOLA 算法。
    * 核心原则：调整节奏而不改变音色，核心在于“共振峰保护”。针对识别出的小窗口进行局部非均匀拉伸。
