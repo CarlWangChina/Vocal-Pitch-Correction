@@ -50,7 +50,9 @@ result_url = "http://172.16.5.99:8790/file/{}".format(result["downlodpath"])
 
 ### 核心路径与技术细节
 1. 词级时间戳识别 (Force Alignment)：
-   * 采用 FunASR 接口（跟松野直接要， 他还没给我）（弃用错误率较高的 MFA）对原唱和用户唱的音频进行识别。
+   * 采用 FunASR 接口（弃用错误率较高的 MFA）对原唱和用户唱的音频进行识别。
+   * Lyric_timestamp_predict_main_client 这个代码 是获取用户 和 原唱的 歌词时间戳的脚本。 松野给的FunASR的。 目前总部和天津都有部署这个服务。
+   * 
    * 识别出每个字的开始进入时间和结束时间，形成详细的 CSV 映射表。
    * <img width="492" height="790" alt="funasr结果表格" src="https://github.com/user-attachments/assets/abeb40ef-5a96-4ec6-a417-9959b356578c" />
 
