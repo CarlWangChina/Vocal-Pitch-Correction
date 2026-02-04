@@ -36,6 +36,7 @@ def main():
     p_f0.add_argument("--f0-wav", default=None)
     p_f0.add_argument("--f0-out", default=None)
     p_f0.add_argument("--shift", type=float, default=0)
+    p_f0.add_argument("--time-shift", type=float, default=0)
     p_f0.add_argument("--f0-shift-out-path", default=None)
 
     p_f0.add_argument(
@@ -83,6 +84,7 @@ def main():
     p_asr.add_argument("--out", required=True, help="Output wav")
     p_asr.add_argument("--songid", required=True, help="Song ID for ASR alignment")
     p_asr.add_argument("--shift", type=float, default=0)
+    p_asr.add_argument("--time-shift", type=float, default=0)
     p_asr.add_argument("--L1optimize", action="store_true", help="Enable L1 optimize to improve f0 matching accuracy")
     p_asr.add_argument("--shift-full-octave", action="store_true", help="Shift full octave")
     p_asr.add_argument("--use-f0-compare", action="store_true", help="Enable octave auto matching")
@@ -120,6 +122,7 @@ def main():
             compare_method=args.compare_method,
             available_note_ratio=args.available_note_ratio,
             shift=args.shift,
+            time_shift=args.time_shift,
             use_L1_optimize=args.L1optimize,
             f0_shift_out_path=args.f0_shift_out_path
         )
@@ -155,6 +158,7 @@ def main():
             compare_method=args.compare_method,
             available_note_ratio=args.available_note_ratio,
             shift=args.shift,
+            time_shift=args.time_shift,
             use_L1_optimize=args.L1optimize,
             shift_full_octave=args.shift_full_octave
         )

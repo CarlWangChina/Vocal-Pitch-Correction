@@ -64,6 +64,7 @@ def process_audio_with_time_map(
         compare_method="mean",
         available_note_ratio=0.8,
         shift=0,
+        time_shift=0,
         use_L1_optimize=False, # 启用L1优化（防止最终输出结果八度错误的问题）
         shift_full_octave=False,
         f0_shift_out_path=None
@@ -102,6 +103,7 @@ def process_audio_with_time_map(
             compare_method=compare_method,
             available_note_ratio=available_note_ratio,
             shift=shift,
+            time_shift=time_shift,
             use_L1_optimize=use_L1_optimize,
             shift_full_octave=shift_full_octave,
             spk_wave_path=wav_wave_path,
@@ -139,6 +141,7 @@ def process_audio_with_songid(
         compare_method="mean",
         available_note_ratio=0.8,
         shift=0,
+        time_shift=0,
         use_L1_optimize=False, # 启用L1优化（防止最终输出结果八度错误的问题）
         shift_full_octave=False,
         f0_shift_out_path=None
@@ -159,6 +162,7 @@ def process_audio_with_songid(
         compare_method=compare_method,
         available_note_ratio=available_note_ratio,
         shift=shift,
+        time_shift=time_shift,
         use_L1_optimize=use_L1_optimize,
         shift_full_octave=shift_full_octave,
         f0_shift_out_path=f0_shift_out_path,

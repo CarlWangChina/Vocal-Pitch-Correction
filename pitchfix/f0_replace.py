@@ -169,10 +169,76 @@ def render_f0_replace(
         compare_method="mean",
         available_note_ratio=0.8,
         shift=0,
+        time_shift=0,
         use_L1_optimize=False, # 启用L1优化（防止最终输出结果八度错误的问题）
         shift_full_octave=False,
         spk_wave_path=None,
-        f0_shift_out_path=None
+        f0_shift_out_path=None,
+        f0_image_out_path=None
+    ):
+    if time_shift != 0:
+        wav, sr = librosa.load(wav_wave_path, sr=None, mono=True)
+        time_shift_samples = int(time_shift * sr)
+        if time_shift_samples > 0:
+            wav = np.concatenate((np.zeros(time_shift_samples), wav))
+        elif time_shift_samples < 0:
+            wav = np.concatenate((wav[-time_shift_samples:], np.zeros(-time_shift_samples)))
+        with tempfile.NamedTemporaryFile(suffix=".wav", delete=True) as temp_file:
+            wav_wave_path = temp_file.name
+            soundfile.write(wav_wave_path, wav, sr)
+            print(f"Applied time shift: {time_shift} seconds ({time_shift_samples} samples) to {wav_wave_path}")
+            render_f0_replace_shifted(
+                ref_wave_path=ref_wave_path,
+                wav_wave_path=wav_wave_path,
+                out_wave_path=out_wave_path,
+                f0_ref_path=f0_ref_path,
+                f0_wav_path=f0_wav_path,
+                f0_out_path=f0_out_path,
+                use_f0_compare=use_f0_compare,
+                compare_method=compare_method,
+                available_note_ratio=available_note_ratio,
+                shift=shift,
+                use_L1_optimize=use_L1_optimize,
+                shift_full_octave=shift_full_octave,
+                spk_wave_path=spk_wave_path,
+                f0_shift_out_path=f0_shift_out_path,
+                f0_image_out_path=f0_image_out_path
+            )
+    else:
+        render_f0_replace_shifted(
+            ref_wave_path=ref_wave_path,
+            wav_wave_path=wav_wave_path,
+            out_wave_path=out_wave_path,
+            f0_ref_path=f0_ref_path,
+            f0_wav_path=f0_wav_path,
+            f0_out_path=f0_out_path,
+            use_f0_compare=use_f0_compare,
+            compare_method=compare_method,
+            available_note_ratio=available_note_ratio,
+            shift=shift,
+            use_L1_optimize=use_L1_optimize,
+            shift_full_octave=shift_full_octave,
+            spk_wave_path=spk_wave_path,
+            f0_shift_out_path=f0_shift_out_path,
+            f0_image_out_path=f0_image_out_path
+        )
+
+def render_f0_replace_shifted(
+        ref_wave_path,
+        wav_wave_path,
+        out_wave_path,
+        f0_ref_path=None,
+        f0_wav_path=None,
+        f0_out_path=None,
+        use_f0_compare=False,
+        compare_method="mean",
+        available_note_ratio=0.8,
+        shift=0,
+        use_L1_optimize=False, # 启用L1优化（防止最终输出结果八度错误的问题）
+        shift_full_octave=False,
+        spk_wave_path=None,
+        f0_shift_out_path=None,
+        f0_image_out_path=None
     ):
     # 生成临时 f0 文件
     f0_ref_temp = None
@@ -240,15 +306,16 @@ def render_f0_replace(
 
                     print("render_f0_replace: available f0 count:", len(f0_wav_avail))
                     # 尝试多个八度偏移，选择L1距离最小的那个
-                    plt.plot(f0_wav_avail, label='f0_wav_avail')
-                    plt.plot(f0_ref_avail, label='f0_ref_avail')
+                    if f0_image_out_path is not None:
+                        plt.plot(f0_wav_avail, label='f0_wav_avail')
+                        plt.plot(f0_ref_avail, label='f0_ref_avail')
 
-                    plt.legend()
-                    plt.xlabel('index')
-                    plt.ylabel('value')
-                    plt.title('Array Comparison')
-                    plt.savefig('f0_comparison.png')
-                    plt.close()
+                        plt.legend()
+                        plt.xlabel('index')
+                        plt.ylabel('value')
+                        plt.title('Array Comparison')
+                        plt.savefig(f0_image_out_path)
+                        plt.close()
 
                     f0_delta = best_shift(f0_wav_avail, f0_ref_avail)
 
