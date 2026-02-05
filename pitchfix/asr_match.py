@@ -67,7 +67,8 @@ def process_audio_with_time_map(
         time_shift=0,
         use_L1_optimize=False, # 启用L1优化（防止最终输出结果八度错误的问题）
         shift_full_octave=False,
-        f0_shift_out_path=None
+        f0_shift_out_path=None,
+        f0_image_out_path=None
     ):
     # 生成对齐后的音频临时文件
     with tempfile.NamedTemporaryFile(suffix=".wav", delete=True) as stretch_path_temp:
@@ -107,7 +108,8 @@ def process_audio_with_time_map(
             use_L1_optimize=use_L1_optimize,
             shift_full_octave=shift_full_octave,
             spk_wave_path=wav_wave_path,
-            f0_shift_out_path=f0_shift_out_path
+            f0_shift_out_path=f0_shift_out_path,
+            f0_image_out_path=f0_image_out_path
         )
 
 
@@ -144,7 +146,8 @@ def process_audio_with_songid(
         time_shift=0,
         use_L1_optimize=False, # 启用L1优化（防止最终输出结果八度错误的问题）
         shift_full_octave=False,
-        f0_shift_out_path=None
+        f0_shift_out_path=None,
+        f0_image_out_path=None
     ):
     # 根据 songid 获取 time_map
     # 请求服务器
@@ -166,6 +169,7 @@ def process_audio_with_songid(
         use_L1_optimize=use_L1_optimize,
         shift_full_octave=shift_full_octave,
         f0_shift_out_path=f0_shift_out_path,
+        f0_image_out_path=f0_image_out_path
     )
     
 if __name__ == "__main__":

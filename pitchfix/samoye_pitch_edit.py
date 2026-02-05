@@ -3,7 +3,17 @@ import argparse
 from mfa_match import f0_match_using_mfa
 from f0_replace import render_f0_replace
 from asr_match import process_audio_with_songid
-            
+
+def float_or_auto(value: str):
+    if value.lower() == "auto":
+        return "auto"          # 或者返回 None / 特殊对象都可以
+    try:
+        return float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"must be a float or 'auto', got: {value}"
+        )
+    
 def main():
     parser = argparse.ArgumentParser(
         description="Samoye-based pitch / f0 alignment toolkit"
@@ -36,8 +46,9 @@ def main():
     p_f0.add_argument("--f0-wav", default=None)
     p_f0.add_argument("--f0-out", default=None)
     p_f0.add_argument("--shift", type=float, default=0)
-    p_f0.add_argument("--time-shift", type=float, default=0)
+    p_f0.add_argument("--time-shift", type=float_or_auto, default=0, help="Time shift in seconds (float) or 'auto'")
     p_f0.add_argument("--f0-shift-out-path", default=None)
+    p_f0.add_argument("--f0-image-out-path", default=None)
 
     p_f0.add_argument(
         "--use-f0-compare", action="store_true",
@@ -84,7 +95,7 @@ def main():
     p_asr.add_argument("--out", required=True, help="Output wav")
     p_asr.add_argument("--songid", required=True, help="Song ID for ASR alignment")
     p_asr.add_argument("--shift", type=float, default=0)
-    p_asr.add_argument("--time-shift", type=float, default=0)
+    p_asr.add_argument("--time-shift", type=float_or_auto, default=0, help="Time shift in seconds (float) or 'auto'")
     p_asr.add_argument("--L1optimize", action="store_true", help="Enable L1 optimize to improve f0 matching accuracy")
     p_asr.add_argument("--shift-full-octave", action="store_true", help="Shift full octave")
     p_asr.add_argument("--use-f0-compare", action="store_true", help="Enable octave auto matching")
@@ -94,6 +105,7 @@ def main():
     p_asr.add_argument("--f0-wav", default=None)
     p_asr.add_argument("--f0-out", default=None)
     p_asr.add_argument("--f0-shift-out-path", default=None)
+    p_asr.add_argument("--f0-image-out-path", default=None)
     p_asr.add_argument("--stretch-file", choices=["ref", "wav"], default="wav")
 
     args = parser.parse_args()
@@ -124,7 +136,8 @@ def main():
             shift=args.shift,
             time_shift=args.time_shift,
             use_L1_optimize=args.L1optimize,
-            f0_shift_out_path=args.f0_shift_out_path
+            f0_shift_out_path=args.f0_shift_out_path,
+            f0_image_out_path=args.f0_image_out_path
         )
 
     elif args.command == "mfa-f0-match":
@@ -154,6 +167,7 @@ def main():
             f0_wav_path=args.f0_wav,
             f0_out_path=args.f0_out,
             f0_shift_out_path=args.f0_shift_out_path,
+            f0_image_out_path=args.f0_image_out_path,
             use_f0_compare=args.use_f0_compare,
             compare_method=args.compare_method,
             available_note_ratio=args.available_note_ratio,

@@ -8,6 +8,8 @@ from utils import get_pitch, do_samoye, audio_sync_normalize, best_shift
 from sklearn.cluster import KMeans
 import numpy as np
 import matplotlib.pyplot as plt
+from scipy.signal import find_peaks
+from time_shift import optimal_shift_bounded
 
 def kmeans_pitch(pitch_list):
     pitch = np.array(pitch_list).reshape(-1, 1)
@@ -52,12 +54,12 @@ def calc_lufs_per_second(wav_path):
 
     return lufs_map
 
-def get_second_available_lufs(wav_path, ref_path):
+def get_second_available_lufs(wav_path, ref_path, min_lufs=-40):
     lufs_wav = calc_lufs_per_second(wav_path)
     lufs_ref = calc_lufs_per_second(ref_path)
     res = []
     for i in range(min(len(lufs_wav), len(lufs_ref))):
-        if lufs_wav[i] > -40 and lufs_ref[i] > -40:
+        if lufs_wav[i] > min_lufs and lufs_ref[i] > min_lufs:
             res.append(True)
         else:
             res.append(False)
@@ -158,7 +160,124 @@ def get_f0_delta(
     print(f"ref: {f0_ref}, wav: {f0_wav}")
     return math.log(f0_wav / f0_ref)/math.log(2)
 
+def load_f0_file(f0_path):
+    f0 = []
+    with open(f0_path, "r", encoding="utf-8") as f:
+        f0_lines = f.readlines()
+        for line in f0_lines:
+            f0.append(int(line.strip().split(",")[1]))
+    return f0
+
 def render_f0_replace(
+        ref_wave_path,
+        wav_wave_path,
+        out_wave_path,
+        f0_ref_path=None,
+        f0_wav_path=None,
+        f0_out_path=None,
+        use_f0_compare=False,
+        compare_method="mean",
+        available_note_ratio=0.8,
+        shift=0,
+        time_shift=0,
+        use_L1_optimize=False, # 启用L1优化（防止最终输出结果八度错误的问题）
+        shift_full_octave=False,
+        spk_wave_path=None,
+        f0_shift_out_path=None,
+        f0_image_out_path=None
+    ):
+    if isinstance(time_shift, str):
+        if time_shift == "auto":
+            # 自动对齐
+            # 此模式下f0_ref_path和f0_wav_path无效
+            f0_ref_temp = tempfile.NamedTemporaryFile(suffix=".txt", delete=True)
+            f0_wav_temp = tempfile.NamedTemporaryFile(suffix=".txt", delete=True)
+            try:
+                f0_ref_path = f0_ref_temp.name
+                print("Generating f0 for ref_wave_path:", ref_wave_path, "->", f0_ref_path)
+                get_pitch(ref_wave_path, f0_ref_path)
+                f0_wav_path = f0_wav_temp.name
+                print("Generating f0 for wav_wave_path:", wav_wave_path, "->", f0_wav_path)
+                get_pitch(wav_wave_path, f0_wav_path)
+                lufs_avail = get_second_available_lufs(wav_wave_path, ref_wave_path)
+                f0_wav_ori = load_f0_file(f0_wav_path)
+                f0_ref_ori = load_f0_file(f0_ref_path)
+                f0_wav_avail = []
+                f0_ref_avail = []
+                for i in range(min(len(f0_wav_ori), len(f0_ref_ori))):
+                        lufs_index = i//100
+                        if f0_wav_ori[i] > 0 and f0_ref_ori[i] > 0 and lufs_index < len(lufs_avail) and lufs_avail[lufs_index]:
+                            f0_wav_avail.append(math.log(f0_wav_ori[i])/math.log(2))
+                            f0_ref_avail.append(math.log(f0_ref_ori[i])/math.log(2))
+                        else:
+                            f0_wav_avail.append(0)
+                            f0_ref_avail.append(0)
+                # 查找峰
+                peaks_wav, props_wav = find_peaks(
+                    np.array(f0_wav_avail),
+                    height=0,          # 可改成例如 height=50 过滤低F0
+                    distance=5,        # 峰之间至少隔5帧
+                    prominence=0.4       # 峰必须有一定“凸出度”
+                )
+
+                peaks_ref, props_ref = find_peaks(
+                    np.array(f0_ref_avail),
+                    height=0,
+                    distance=5,
+                    prominence=0.4
+                )
+
+                peaks_wav_second = [float(x/100) for x in peaks_wav]
+                peaks_ref_second = [float(x/100) for x in peaks_ref]
+                print("Detected peaks in peaks_wav_second (seconds):", peaks_wav_second)
+                print("Detected peaks in peaks_ref_second (seconds):", peaks_ref_second)
+                time_shift = optimal_shift_bounded(peaks_wav_second, peaks_ref_second, k_max=2, k_min=-2)
+                print("Calculated optimal time shift (seconds):", time_shift)
+                render_f0_replace_shift(
+                    ref_wave_path=ref_wave_path,
+                    wav_wave_path=wav_wave_path,
+                    out_wave_path=out_wave_path,
+                    f0_ref_path=f0_ref_path,
+                    f0_wav_path=f0_wav_path,
+                    f0_out_path=f0_out_path,
+                    use_f0_compare=use_f0_compare,
+                    compare_method=compare_method,
+                    available_note_ratio=available_note_ratio,
+                    shift=shift,
+                    time_shift=time_shift,
+                    use_L1_optimize=use_L1_optimize,
+                    shift_full_octave=shift_full_octave,
+                    spk_wave_path=spk_wave_path,
+                    f0_shift_out_path=f0_shift_out_path,
+                    f0_image_out_path=f0_image_out_path
+                )
+            finally:
+                f0_ref_temp.close()
+                f0_wav_temp.close()
+    
+    elif isinstance(time_shift, float):
+        render_f0_replace_shift(
+            ref_wave_path=ref_wave_path,
+            wav_wave_path=wav_wave_path,
+            out_wave_path=out_wave_path,
+            f0_ref_path=f0_ref_path,
+            f0_wav_path=f0_wav_path,
+            f0_out_path=f0_out_path,
+            use_f0_compare=use_f0_compare,
+            compare_method=compare_method,
+            available_note_ratio=available_note_ratio,
+            shift=shift,
+            time_shift=time_shift,
+            use_L1_optimize=use_L1_optimize,
+            shift_full_octave=shift_full_octave,
+            spk_wave_path=spk_wave_path,
+            f0_shift_out_path=f0_shift_out_path,
+            f0_image_out_path=f0_image_out_path
+        )
+    else:
+        raise ValueError(f"Invalid time_shift type: {type(time_shift)}")
+
+def render_f0_replace_shift(
         ref_wave_path,
         wav_wave_path,
         out_wave_path,
@@ -222,7 +341,6 @@ def render_f0_replace(
             f0_shift_out_path=f0_shift_out_path,
             f0_image_out_path=f0_image_out_path
         )
-
 def render_f0_replace_shifted(
         ref_wave_path,
         wav_wave_path,
@@ -238,7 +356,8 @@ def render_f0_replace_shifted(
         shift_full_octave=False,
         spk_wave_path=None,
         f0_shift_out_path=None,
-        f0_image_out_path=None
+        f0_image_out_path=None,
+        dump_peaks=False
     ):
     # 生成临时 f0 文件
     f0_ref_temp = None
@@ -278,16 +397,8 @@ def render_f0_replace_shifted(
                 else:
                     print("render_f0_replace: use_L1_optimize")
                     #现在原音频和新音频都有了f0，可以计算L1距离
-                    f0_wav_ori = []
-                    with open(f0_wav_path, "r", encoding="utf-8") as f:
-                        f0_wav_lines = f.readlines()
-                        for line in f0_wav_lines:
-                            f0_wav_ori.append(int(line.strip().split(",")[1]))
-                    f0_ref_ori = []
-                    with open(f0_ref_path, "r", encoding="utf-8") as f:
-                        f0_ref_lines = f.readlines()
-                        for line in f0_ref_lines:
-                            f0_ref_ori.append(int(line.strip().split(",")[1]))
+                    f0_wav_ori = load_f0_file(f0_wav_path)
+                    f0_ref_ori = load_f0_file(f0_ref_path)
                     f0_wav_avail = []
                     f0_ref_avail = []
                     lufs_avail = get_second_available_lufs(wav_wave_path, ref_wave_path)
@@ -307,8 +418,52 @@ def render_f0_replace_shifted(
                     print("render_f0_replace: available f0 count:", len(f0_wav_avail))
                     # 尝试多个八度偏移，选择L1距离最小的那个
                     if f0_image_out_path is not None:
+                        if dump_peaks:
+                            peaks_wav, props_wav = find_peaks(
+                                np.array(f0_wav_avail),
+                                height=0,          # 可改成例如 height=50 过滤低F0
+                                distance=5,        # 峰之间至少隔5帧
+                                prominence=0.4       # 峰必须有一定“凸出度”
+                            )
+
+                            peaks_ref, props_ref = find_peaks(
+                                np.array(f0_ref_avail),
+                                height=0,
+                                distance=5,
+                                prominence=0.4
+                            )
+                            print("Found peaks in f0_wav_avail at indices:", peaks_wav)
+                            print("Found peaks in f0_ref_avail at indices:", peaks_ref)
+
+                        plt.figure(figsize=(80, 6))
                         plt.plot(f0_wav_avail, label='f0_wav_avail')
                         plt.plot(f0_ref_avail, label='f0_ref_avail')
+
+                        if dump_peaks:
+                            # 标出 wav 的峰
+                            plt.scatter(
+                                peaks_wav,
+                                np.array(f0_wav_avail)[peaks_wav],
+                                marker='o',
+                                s=30,
+                                label='wav peaks'
+                            )
+
+                            # 标出 ref 的峰
+                            plt.scatter(
+                                peaks_ref,
+                                np.array(f0_ref_avail)[peaks_ref],
+                                marker='x',
+                                s=30,
+                                label='ref peaks'
+                            )
+
+                            # 在峰上方标注索引
+                            for p in peaks_wav:
+                                plt.text(p, f0_wav_avail[p], str(p), fontsize=14, ha='center', va='bottom')
+
+                            for p in peaks_ref:
+                                plt.text(p, f0_ref_avail[p], str(p), fontsize=14, ha='center', va='bottom')
 
                         plt.legend()
                         plt.xlabel('index')
