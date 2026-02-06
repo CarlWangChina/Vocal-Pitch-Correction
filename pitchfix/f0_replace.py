@@ -5,7 +5,7 @@ import tempfile
 import math
 import soundfile
 import bisect
-from utils import get_pitch, do_samoye, audio_sync_normalize, best_shift
+from utils import get_pitch, get_ppg, do_samoye, audio_sync_normalize, best_shift
 from sklearn.cluster import KMeans
 import numpy as np
 import matplotlib.pyplot as plt
@@ -13,6 +13,7 @@ from matplotlib.ticker import MultipleLocator
 from scipy.signal import find_peaks
 from time_shift import optimal_shift_bounded
 from time_shift_inliers import max_inliers_shift_bounded
+from dtw import get_dtw, dtw_upsample
 
 def get_items_in_range(data, start, end):
     left = bisect.bisect_left(data, start)
@@ -174,13 +175,19 @@ def get_f0_delta(
     print(f"ref: {f0_ref}, wav: {f0_wav}")
     return math.log(f0_wav / f0_ref)/math.log(2)
 
-def load_f0_file(f0_path):
+def load_f0_file(f0_path, return_tags=False):
+    tag = []
     f0 = []
     with open(f0_path, "r", encoding="utf-8") as f:
         f0_lines = f.readlines()
         for line in f0_lines:
-            f0.append(int(line.strip().split(",")[1]))
-    return f0
+            line_arr = line.strip().split(",")
+            f0.append(int(line_arr[1]))
+            tag.append(line_arr[0])
+    if return_tags:
+        return f0, tag
+    else:
+        return f0
 
 def render_f0_replace(
         ref_wave_path,
@@ -198,7 +205,8 @@ def render_f0_replace(
         shift_full_octave=False,
         spk_wave_path=None,
         f0_shift_out_path=None,
-        f0_image_out_path=None
+        f0_image_out_path=None,
+        use_dtw_match=False,
     ):
     if isinstance(time_shift, str):
         if time_shift == "auto" or time_shift == "segmatch":
@@ -399,7 +407,8 @@ def render_f0_replace(
                             shift_full_octave=shift_full_octave,
                             spk_wave_path=spk_wave_path,
                             f0_shift_out_path=f0_shift_out_path,
-                            f0_image_out_path=f0_image_out_path
+                            f0_image_out_path=f0_image_out_path,
+                            use_dtw_match=use_dtw_match,
                         )
 
 
@@ -420,7 +429,8 @@ def render_f0_replace(
                         shift_full_octave=shift_full_octave,
                         spk_wave_path=spk_wave_path,
                         f0_shift_out_path=f0_shift_out_path,
-                        f0_image_out_path=f0_image_out_path
+                        f0_image_out_path=f0_image_out_path,
+                        use_dtw_match=use_dtw_match,
                     )
             finally:
                 f0_ref_temp.close()
@@ -443,7 +453,8 @@ def render_f0_replace(
             shift_full_octave=shift_full_octave,
             spk_wave_path=spk_wave_path,
             f0_shift_out_path=f0_shift_out_path,
-            f0_image_out_path=f0_image_out_path
+            f0_image_out_path=f0_image_out_path,
+            use_dtw_match=use_dtw_match,
         )
     else:
         raise ValueError(f"Invalid time_shift type: {type(time_shift)}")
@@ -464,7 +475,8 @@ def render_f0_replace_shift(
         shift_full_octave=False,
         spk_wave_path=None,
         f0_shift_out_path=None,
-        f0_image_out_path=None
+        f0_image_out_path=None,
+        use_dtw_match=False,
     ):
     if time_shift != 0:
         wav, sr = librosa.load(wav_wave_path, sr=None, mono=True)
@@ -492,7 +504,8 @@ def render_f0_replace_shift(
                 shift_full_octave=shift_full_octave,
                 spk_wave_path=spk_wave_path,
                 f0_shift_out_path=f0_shift_out_path,
-                f0_image_out_path=f0_image_out_path
+                f0_image_out_path=f0_image_out_path,
+                use_dtw_match=use_dtw_match,
             )
     else:
         render_f0_replace_shifted(
@@ -510,7 +523,8 @@ def render_f0_replace_shift(
             shift_full_octave=shift_full_octave,
             spk_wave_path=spk_wave_path,
             f0_shift_out_path=f0_shift_out_path,
-            f0_image_out_path=f0_image_out_path
+            f0_image_out_path=f0_image_out_path,
+            use_dtw_match=use_dtw_match,
         )
 def render_f0_replace_shifted(
         ref_wave_path,
@@ -528,12 +542,14 @@ def render_f0_replace_shifted(
         spk_wave_path=None,
         f0_shift_out_path=None,
         f0_image_out_path=None,
+        use_dtw_match=False,
         dump_peaks=False
     ):
     # 生成临时 f0 文件
     f0_ref_temp = None
     f0_wav_temp = None
     f0_out_temp = None
+    f0_match_temp = None
     if spk_wave_path is None:
         spk_wave_path = wav_wave_path
     if f0_ref_path is None:
@@ -549,6 +565,11 @@ def render_f0_replace_shifted(
     if f0_out_path is None:
         f0_out_temp = tempfile.NamedTemporaryFile(suffix=".txt", delete=True)
         f0_out_path = f0_out_temp.name
+    
+    # 生成临时ppg文件
+    ppg_ref_temp = None
+    ppg_wav_temp = None
+    ppg_wav_path = None
 
     print("render_f0_replace: f0_ref_path:", f0_ref_path)
     print("render_f0_replace: f0_wav_path:", f0_wav_path)
@@ -668,19 +689,50 @@ def render_f0_replace_shifted(
                 if f0_shift_out_path is not None:
                     with open(f0_shift_out_path, "w", encoding="utf-8") as f:
                         f.write(str(f0_delta))
-                # 在f0_out_path中生成新的f0文件
-                with open(f0_ref_path, "r", encoding="utf-8") as f:
-                    f0_ref_lines = f.readlines()
-                with open(f0_out_path, "w", encoding="utf-8") as f:
-                    for line in f0_ref_lines:
-                        time, f0 = line.strip().split(",")
-                        f0 = int(f0)
-                        if f0 > 0:
-                            f0 = round(f0 * freq_shift)
-                        f.write(f"{time},{f0}\n")
-                do_samoye(wav_wave_path, spk_wave_path, wav_wave_path_temp.name, shift=shift, pit_path=f0_out_path)
+                
+                if use_dtw_match:
+                    ppg_ref_temp = tempfile.NamedTemporaryFile(suffix=".npy", delete=True)
+                    ppg_ref_path = ppg_ref_temp.name
+                    ppg_wav_temp = tempfile.NamedTemporaryFile(suffix=".npy", delete=True)
+                    ppg_wav_path = ppg_wav_temp.name
+                    get_ppg(ref_wave_path, ppg_ref_path)
+                    get_ppg(wav_wave_path, ppg_wav_path)
+                    f0_map = get_dtw(ppg_wav_path, ppg_ref_path)
+                    f0_map = dtw_upsample(f0_map)
+                    # 读取f0_wav_path
+                    f0_wav_values, f0_wav_tags = load_f0_file(f0_wav_path, return_tags=True)
+                    f0_ref_values = load_f0_file(f0_ref_path)
+                    print("render_f0_replace_shifted: f0_wav:", len(f0_wav_values), "f0_map:", len(f0_map))
+
+                    for i in range(len(f0_wav_values)):
+                        if i<len(f0_map):
+                            mapping_value = f0_map[i]
+                            if mapping_value >= 0 and mapping_value < len(f0_ref_values):
+                                f0_wav_values[i] = f0_ref_values[mapping_value]
+                                
+                    # 保存f0_wav_values
+                    with open(f0_out_path, "w") as f:
+                        for i in range(len(f0_wav_values)):
+                            f0 = int(f0_wav_values[i])
+                            if f0 > 0:
+                                f0 = round(f0 * freq_shift)
+                            f.write(f"{f0_wav_tags[i]},{f0}\n")
+
+                    print("render_f0_replace_shifted: f0 match success")
+                else:
+                    # 在f0_out_path中生成新的f0文件
+                    with open(f0_ref_path, "r", encoding="utf-8") as f:
+                        f0_ref_lines = f.readlines()
+                    with open(f0_out_path, "w", encoding="utf-8") as f:
+                        for line in f0_ref_lines:
+                            time, f0 = line.strip().split(",")
+                            f0 = int(f0)
+                            if f0 > 0:
+                                f0 = round(f0 * freq_shift)
+                            f.write(f"{time},{f0}\n")
+                do_samoye(wav_wave_path, spk_wave_path, wav_wave_path_temp.name, shift=shift, pit_path=f0_out_path, ppg_path=ppg_wav_path)
             else:
-                do_samoye(wav_wave_path, spk_wave_path, wav_wave_path_temp.name, shift=shift, pit_path=f0_ref_path)
+                do_samoye(wav_wave_path, spk_wave_path, wav_wave_path_temp.name, shift=shift, pit_path=f0_ref_path, ppg_path=ppg_wav_path)
             audio_sync_normalize(wav_wave_path_temp.name, wav_wave_path, out_wave_path)
             print("render sync normalize done:", out_wave_path)
             # with tempfile.NamedTemporaryFile(suffix=".txt", delete=True) as tmp_out_f0:
@@ -694,3 +746,9 @@ def render_f0_replace_shifted(
             f0_wav_temp.close()
         if f0_out_temp is not None:
             f0_out_temp.close()
+        if ppg_wav_temp is not None:
+            ppg_wav_temp.close()
+        if ppg_ref_temp is not None:
+            ppg_ref_temp.close()
+        if f0_match_temp is not None:
+            f0_match_temp.close()

@@ -64,4 +64,4 @@ def get_dtw(wav_tensor_path, ref_tensor_path, max_shift_sec=10.0, frame_hop_sec=
                 wav_time_map[i] = wav_time_map[i-1]
 
     # print(wav_time_map)
-    return np.array(wav_time_map)
+    return wav_time_map

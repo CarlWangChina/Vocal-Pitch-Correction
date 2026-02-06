@@ -51,6 +51,7 @@ def main():
     p_f0.add_argument("--time-shift", type=float_or_auto, default=0, help="Time shift in seconds (float) or 'auto'")
     p_f0.add_argument("--f0-shift-out-path", default=None)
     p_f0.add_argument("--f0-image-out-path", default=None)
+    p_f0.add_argument("--use-dtw-match", action="store_true")
 
     p_f0.add_argument(
         "--use-f0-compare", action="store_true",
@@ -108,6 +109,7 @@ def main():
     p_asr.add_argument("--f0-out", default=None)
     p_asr.add_argument("--f0-shift-out-path", default=None)
     p_asr.add_argument("--f0-image-out-path", default=None)
+    p_asr.add_argument("--use-dtw-match", action="store_true")
     p_asr.add_argument("--stretch-file", choices=["ref", "wav"], default="wav")
 
     args = parser.parse_args()
@@ -139,7 +141,8 @@ def main():
             time_shift=args.time_shift,
             use_L1_optimize=args.L1optimize,
             f0_shift_out_path=args.f0_shift_out_path,
-            f0_image_out_path=args.f0_image_out_path
+            f0_image_out_path=args.f0_image_out_path,
+            use_dtw_match=args.use_dtw_match
         )
 
     elif args.command == "mfa-f0-match":
@@ -176,7 +179,8 @@ def main():
             shift=args.shift,
             time_shift=args.time_shift,
             use_L1_optimize=args.L1optimize,
-            shift_full_octave=args.shift_full_octave
+            shift_full_octave=args.shift_full_octave,
+            use_dtw_match=args.use_dtw_match
         )
 
 
