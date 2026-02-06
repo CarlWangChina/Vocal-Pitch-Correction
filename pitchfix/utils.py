@@ -5,7 +5,6 @@ import tempfile
 import numpy as np
 import librosa
 from difflib import SequenceMatcher
-from scipy.optimize import linear_sum_assignment
 import pyloudnorm as pyln
 import soundfile
 from typing import List
@@ -44,6 +43,14 @@ def do_samoye(wave_path, ref_path, out_path, ppg_path=None, vec_path=None, pit_p
             pit_temp = tempfile.NamedTemporaryFile(suffix=".npy", delete=True)
             pit_path = pit_temp.name
             get_pitch(wave_path, pit_path)
+        
+        # 测试whisper dtw
+        with tempfile.NamedTemporaryFile(suffix=".npy", delete=True) as ref_ppg_temp:
+            ref_ppg_path = ref_ppg_temp.name
+            get_ppg(ref_path, ref_ppg_path)
+            # get_dtw(ppg_path, ref_ppg_path)
+
+        np.load(ppg_path, allow_pickle=True)
 
         subprocess.run([sys.executable, os.path.join(SAMOYE_PATH, "svc_inference.py"),
                         "--config", os.path.join(SAMOYE_PATH, "configs", "sovits_spk_1700h.yaml"),

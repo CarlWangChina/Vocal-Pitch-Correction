@@ -570,6 +570,7 @@ def render_f0_replace_shifted(
                     #现在原音频和新音频都有了f0，可以计算L1距离
                     f0_wav_ori = load_f0_file(f0_wav_path)
                     f0_ref_ori = load_f0_file(f0_ref_path)
+                    print("render_f0_replace: f0_wav_ori:", len(f0_wav_ori), "f0_ref_ori:", len(f0_ref_ori))
                     f0_wav_avail = []
                     f0_ref_avail = []
                     f0_wav_with_mute = []
