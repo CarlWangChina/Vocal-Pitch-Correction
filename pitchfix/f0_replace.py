@@ -4,12 +4,22 @@ import librosa
 import tempfile
 import math
 import soundfile
+import bisect
 from utils import get_pitch, do_samoye, audio_sync_normalize, best_shift
 from sklearn.cluster import KMeans
 import numpy as np
 import matplotlib.pyplot as plt
+from matplotlib.ticker import MultipleLocator
 from scipy.signal import find_peaks
 from time_shift import optimal_shift_bounded
+from time_shift_inliers import max_inliers_shift_bounded
+
+def get_items_in_range(data, start, end):
+    left = bisect.bisect_left(data, start)
+    right = bisect.bisect_right(data, end)
+
+    for x in data[left:right]:
+        yield x
 
 def kmeans_pitch(pitch_list):
     pitch = np.array(pitch_list).reshape(-1, 1)
@@ -40,6 +50,10 @@ def calc_lufs_per_second(wav_path):
         data = np.mean(data, axis=1)  # 转单声道
 
     meter = pyln.Meter(rate)  # ITU-R BS.1770
+    # 先归一化到-15 LUFS
+    loudness = meter.integrated_loudness(data)
+    data = pyln.normalize.loudness(data, loudness, -15.0)
+
     total_seconds = int(len(data) / rate)
 
     lufs_map = {}
@@ -187,7 +201,7 @@ def render_f0_replace(
         f0_image_out_path=None
     ):
     if isinstance(time_shift, str):
-        if time_shift == "auto":
+        if time_shift == "auto" or time_shift == "segmatch":
             # 自动对齐
             # 此模式下f0_ref_path和f0_wav_path无效
             f0_ref_temp = tempfile.NamedTemporaryFile(suffix=".txt", delete=True)
@@ -229,28 +243,185 @@ def render_f0_replace(
 
                 peaks_wav_second = [float(x/100) for x in peaks_wav]
                 peaks_ref_second = [float(x/100) for x in peaks_ref]
-                print("Detected peaks in peaks_wav_second (seconds):", peaks_wav_second)
-                print("Detected peaks in peaks_ref_second (seconds):", peaks_ref_second)
-                time_shift = optimal_shift_bounded(peaks_wav_second, peaks_ref_second, k_max=2, k_min=-2)
-                print("Calculated optimal time shift (seconds):", time_shift)
-                render_f0_replace_shift(
-                    ref_wave_path=ref_wave_path,
-                    wav_wave_path=wav_wave_path,
-                    out_wave_path=out_wave_path,
-                    f0_ref_path=f0_ref_path,
-                    f0_wav_path=f0_wav_path,
-                    f0_out_path=f0_out_path,
-                    use_f0_compare=use_f0_compare,
-                    compare_method=compare_method,
-                    available_note_ratio=available_note_ratio,
-                    shift=shift,
-                    time_shift=time_shift,
-                    use_L1_optimize=use_L1_optimize,
-                    shift_full_octave=shift_full_octave,
-                    spk_wave_path=spk_wave_path,
-                    f0_shift_out_path=f0_shift_out_path,
-                    f0_image_out_path=f0_image_out_path
-                )
+                # print("Detected peaks in peaks_wav_second (seconds):", peaks_wav_second)
+                # print("Detected peaks in peaks_ref_second (seconds):", peaks_ref_second)
+                try:
+                    time_shift_global = optimal_shift_bounded(peaks_wav_second, peaks_ref_second, k_max=2, k_min=-2)
+                except Exception as e:
+                    print("Error in optimal_shift_bounded:", e)
+                    time_shift_global = 0
+                print("Calculated optimal time shift (seconds):", time_shift_global)
+                if time_shift == "segmatch":
+                    
+                    # 应用到peaks_wav
+                    for i in range(len(peaks_wav)):
+                        peaks_wav[i] += time_shift_global*100
+                        peaks_wav_second[i] += time_shift_global
+                    
+                    # 计算lufs_avail中的连续空白段
+                    loud_status = []
+                    current_status = False
+                    current_seg_start_at = 0
+                    
+                    # lufs_avail往两边扩充1
+                    lufs_avail_filled = [False] * len(lufs_avail)
+                    for i in range(len(lufs_avail)):
+                        lufs_avail_filled[i] = lufs_avail[i]
+                        if i>= 1 and lufs_avail[i-1]:
+                            lufs_avail_filled[i] = True
+                        if i+1 < len(lufs_avail) and lufs_avail[i+1]:
+                            lufs_avail_filled[i] = True
+                    lufs_avail = lufs_avail_filled
+
+                    for i in range(len(lufs_avail)):
+                        if lufs_avail[i]!= current_status:
+                            loud_status.append((current_seg_start_at, i, current_status))
+                            current_status = lufs_avail[i]
+                            current_seg_start_at = i
+                    if current_seg_start_at != len(lufs_avail):
+                        loud_status.append((current_seg_start_at, len(lufs_avail), current_status))
+                    print("Detected loud segments:", loud_status)
+
+                    # 切片音频
+                    global_wav, sr = librosa.load(wav_wave_path, sr=None, mono=True)
+                    time_shift_samples = int(time_shift_global * sr)
+                    if time_shift_samples > 0:
+                        global_wav = np.concatenate((np.zeros(time_shift_samples), global_wav))
+                    elif time_shift_samples < 0:
+                        global_wav = np.concatenate((global_wav[-time_shift_samples:], np.zeros(-time_shift_samples)))
+                    
+                    # global_ref, sr = librosa.load(ref_wave_path, sr=sr, mono=True)
+                    
+                    for i in range(len(loud_status)):
+                        if loud_status[i][2] == False:
+                            continue
+                        move_space_before = sr
+                        move_space_after = sr
+                        if i > 0:
+                            left_seg = loud_status[i-1]
+                            assert left_seg[2] == False
+                            move_space_before = sr * (left_seg[1]-left_seg[0])
+                        elif i == 0:
+                            move_space_before = 0
+                        if i < len(loud_status)-1:
+                            right_seg = loud_status[i+1]
+                            assert right_seg[2] == False
+                            move_space_after = sr * (right_seg[1]-right_seg[0])
+                        print(f"move_seg: begin={loud_status[i][0]},",
+                              f"end={loud_status[i][1]},",
+                              f"left={move_space_before/sr},",
+                              f"right={move_space_after/sr},",
+                              f"len={loud_status[i][1]-loud_status[i][0]}")
+                        
+                        # 找到范围内的peak
+                        # wav_ref = global_ref[loud_status[i][0]*sr:loud_status[i][1]*sr]
+                        # wav_ori = global_wav[loud_status[i][0]*sr:loud_status[i][1]*sr]
+                        
+                        seg_peaks_ref = []
+                        seg_peaks_wav = []
+                        for seg_peak_ref in get_items_in_range(peaks_ref_second, loud_status[i][0], loud_status[i][1]):
+                            seg_peaks_ref.append(seg_peak_ref*sr)
+                        for seg_peak_wav in get_items_in_range(peaks_wav_second, loud_status[i][0], loud_status[i][1]):
+                            seg_peaks_wav.append(seg_peak_wav*sr)
+                        
+                        # print("peaks_ref:", [item / sr for item in seg_peaks_ref])
+                        # print("peaks_wav:", [item / sr for item in seg_peaks_wav])
+
+                        # 计算移动距离
+                        # seg_shift = round(
+                        #         optimal_shift_bounded(
+                        #         seg_peaks_wav, 
+                        #         seg_peaks_ref, 
+                        #         -min(move_space_before, sr), 
+                        #         min(move_space_after, sr)))
+                        seg_shift = round(
+                            max_inliers_shift_bounded(
+                            seg_peaks_wav, 
+                            seg_peaks_ref, 
+                            0.1*sr, 
+                            -min(move_space_before, sr), 
+                            min(move_space_after, sr))[0])
+                        
+                        copy_source_begin = loud_status[i][0]*sr
+                        copy_source_end = loud_status[i][1]*sr
+                        copy_target_begin = loud_status[i][0]*sr + seg_shift
+                        copy_target_end = loud_status[i][1]*sr + seg_shift
+                        copy_seg_size = copy_source_end - copy_source_begin
+                        print(f"seg_shift={seg_shift} copy: ({copy_source_begin}, {copy_source_end}) -> ({copy_target_begin}, {copy_target_end})")
+                        
+                        # 采样点必须是整数索引
+                        src_begin = int(copy_source_begin)
+                        src_end   = int(copy_source_end)
+                        dst_begin = int(copy_target_begin)
+                        dst_end   = int(copy_target_end)
+
+                        length = src_end - src_begin
+                        if length <= 0:
+                            continue
+
+                        # 边界保护（防止越界崩溃）
+                        n = len(global_wav)
+                        if src_begin < 0 or src_end > n or dst_begin < 0 or dst_end > n:
+                            print("skip: out of range")
+                            continue
+
+                        # ========== 双指针 memmove ==========
+                        # 情况1：目标在源右侧且区间重叠 → 反向复制
+                        if dst_begin > src_begin and dst_begin < src_end:
+                            i = length - 1
+                            while i >= 0:
+                                global_wav[dst_begin + i] = global_wav[src_begin + i]
+                                i -= 1
+
+                        # 情况2：其它情况 → 正向复制
+                        else:
+                            i = 0
+                            while i < length:
+                                global_wav[dst_begin + i] = global_wav[src_begin + i]
+                                i += 1
+                    
+                    #写入文件
+                    with tempfile.NamedTemporaryFile(suffix=".wav", delete=True) as temp_file:
+                        tmp_wav_wave_path = temp_file.name
+                        soundfile.write(tmp_wav_wave_path, global_wav, sr)
+                        render_f0_replace_shifted(
+                            ref_wave_path=ref_wave_path,
+                            wav_wave_path=tmp_wav_wave_path,
+                            out_wave_path=out_wave_path,
+                            f0_ref_path=f0_ref_path,
+                            f0_wav_path=f0_wav_path,
+                            f0_out_path=f0_out_path,
+                            use_f0_compare=use_f0_compare,
+                            compare_method=compare_method,
+                            available_note_ratio=available_note_ratio,
+                            shift=shift,
+                            use_L1_optimize=use_L1_optimize,
+                            shift_full_octave=shift_full_octave,
+                            spk_wave_path=spk_wave_path,
+                            f0_shift_out_path=f0_shift_out_path,
+                            f0_image_out_path=f0_image_out_path
+                        )
+
+
+                else:
+                    render_f0_replace_shift(
+                        ref_wave_path=ref_wave_path,
+                        wav_wave_path=wav_wave_path,
+                        out_wave_path=out_wave_path,
+                        f0_ref_path=f0_ref_path,
+                        f0_wav_path=f0_wav_path,
+                        f0_out_path=f0_out_path,
+                        use_f0_compare=use_f0_compare,
+                        compare_method=compare_method,
+                        available_note_ratio=available_note_ratio,
+                        shift=shift,
+                        time_shift=time_shift_global,
+                        use_L1_optimize=use_L1_optimize,
+                        shift_full_octave=shift_full_octave,
+                        spk_wave_path=spk_wave_path,
+                        f0_shift_out_path=f0_shift_out_path,
+                        f0_image_out_path=f0_image_out_path
+                    )
             finally:
                 f0_ref_temp.close()
                 f0_wav_temp.close()
@@ -401,13 +572,23 @@ def render_f0_replace_shifted(
                     f0_ref_ori = load_f0_file(f0_ref_path)
                     f0_wav_avail = []
                     f0_ref_avail = []
+                    f0_wav_with_mute = []
+                    f0_ref_with_mute = []
                     lufs_avail = get_second_available_lufs(wav_wave_path, ref_wave_path)
                     # print(len(lufs_avail), len(f0_wav_ori), len(f0_ref_ori))
                     for i in range(min(len(f0_wav_ori), len(f0_ref_ori))):
                         lufs_index = i//100
                         if f0_wav_ori[i] > 0 and f0_ref_ori[i] > 0 and lufs_index < len(lufs_avail) and lufs_avail[lufs_index]:
-                            f0_wav_avail.append(math.log(f0_wav_ori[i])/math.log(2))
-                            f0_ref_avail.append(math.log(f0_ref_ori[i])/math.log(2))
+                            f0_wav_value = math.log(f0_wav_ori[i])/math.log(2)
+                            f0_ref_value = math.log(f0_ref_ori[i])/math.log(2)
+                            f0_wav_avail.append(f0_wav_value)
+                            f0_ref_avail.append(f0_ref_value)
+                            f0_wav_with_mute.append(f0_wav_value)
+                            f0_ref_with_mute.append(f0_ref_value)
+                        else:
+                            f0_wav_with_mute.append(0)
+                            f0_ref_with_mute.append(0)
+
                             
                     if available_note_ratio > 0:
                         print("render_f0_replace: available_note_ratio =", available_note_ratio)
@@ -418,32 +599,39 @@ def render_f0_replace_shifted(
                     print("render_f0_replace: available f0 count:", len(f0_wav_avail))
                     # 尝试多个八度偏移，选择L1距离最小的那个
                     if f0_image_out_path is not None:
+                        # drawing_f0_wav = f0_wav_avail
+                        # drawing_f0_ref = f0_ref_avail
+                        drawing_f0_wav = f0_wav_with_mute
+                        drawing_f0_ref = f0_ref_with_mute
                         if dump_peaks:
                             peaks_wav, props_wav = find_peaks(
-                                np.array(f0_wav_avail),
+                                np.array(drawing_f0_wav),
                                 height=0,          # 可改成例如 height=50 过滤低F0
                                 distance=5,        # 峰之间至少隔5帧
                                 prominence=0.4       # 峰必须有一定“凸出度”
                             )
 
                             peaks_ref, props_ref = find_peaks(
-                                np.array(f0_ref_avail),
+                                np.array(drawing_f0_ref),
                                 height=0,
                                 distance=5,
                                 prominence=0.4
                             )
-                            print("Found peaks in f0_wav_avail at indices:", peaks_wav)
-                            print("Found peaks in f0_ref_avail at indices:", peaks_ref)
+                            # print("Found peaks in f0_wav_avail at indices:", peaks_wav)
+                            # print("Found peaks in f0_ref_avail at indices:", peaks_ref)
 
                         plt.figure(figsize=(80, 6))
-                        plt.plot(f0_wav_avail, label='f0_wav_avail')
-                        plt.plot(f0_ref_avail, label='f0_ref_avail')
+                        ax = plt.gca()
+                        ax.xaxis.set_major_locator(MultipleLocator(10))
+                        ax.xaxis.set_minor_locator(MultipleLocator(1))
+                        plt.plot(np.arange(len(drawing_f0_wav)) * 0.01, drawing_f0_wav, label='f0_wav_avail')
+                        plt.plot(np.arange(len(drawing_f0_ref)) * 0.01, drawing_f0_ref, label='f0_ref_avail')
 
                         if dump_peaks:
                             # 标出 wav 的峰
                             plt.scatter(
-                                peaks_wav,
-                                np.array(f0_wav_avail)[peaks_wav],
+                                peaks_wav * 0.01,
+                                np.array(drawing_f0_wav)[peaks_wav],
                                 marker='o',
                                 s=30,
                                 label='wav peaks'
@@ -451,19 +639,12 @@ def render_f0_replace_shifted(
 
                             # 标出 ref 的峰
                             plt.scatter(
-                                peaks_ref,
-                                np.array(f0_ref_avail)[peaks_ref],
+                                peaks_ref * 0.01,
+                                np.array(drawing_f0_ref)[peaks_ref],
                                 marker='x',
                                 s=30,
                                 label='ref peaks'
                             )
-
-                            # 在峰上方标注索引
-                            for p in peaks_wav:
-                                plt.text(p, f0_wav_avail[p], str(p), fontsize=14, ha='center', va='bottom')
-
-                            for p in peaks_ref:
-                                plt.text(p, f0_ref_avail[p], str(p), fontsize=14, ha='center', va='bottom')
 
                         plt.legend()
                         plt.xlabel('index')

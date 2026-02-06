@@ -7,11 +7,13 @@ from asr_match import process_audio_with_songid
 def float_or_auto(value: str):
     if value.lower() == "auto":
         return "auto"          # 或者返回 None / 特殊对象都可以
+    if value.lower() == "segmatch":
+        return "segmatch"
     try:
         return float(value)
     except ValueError:
         raise argparse.ArgumentTypeError(
-            f"must be a float or 'auto', got: {value}"
+            f"must be a float,'segmatch' or 'auto', got: {value}"
         )
     
 def main():
