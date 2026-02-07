@@ -35,15 +35,48 @@ def dtw_upsample(dtw_list):
         res.append(dtw_list[i]*2 + 1)
     return res
 
+def cdist_cosine_windowed(A, B, max_shift_frames):
+    """
+    只计算 |i-j| <= max_shift_frames 区域内的 cosine 距离
+    其它位置为 +inf
+
+    A: (N, D)
+    B: (M, D)
+    """
+    N, D = A.shape
+    M = B.shape[0]
+
+    # 归一化（cosine距离 = 1 - dot）
+    A_norm = A / (np.linalg.norm(A, axis=1, keepdims=True) + 1e-8)
+    B_norm = B / (np.linalg.norm(B, axis=1, keepdims=True) + 1e-8)
+
+    # 直接初始化为 inf
+    dist = np.full((N, M), np.inf, dtype=np.float32)
+
+    for i in range(N):
+        j_start = max(0, i - max_shift_frames)
+        j_end   = min(M, i + max_shift_frames + 1)
+
+        # 向量化计算这一行窗口内的点积
+        dots = B_norm[j_start:j_end] @ A_norm[i]
+        dist[i, j_start:j_end] = 1.0 - dots
+
+    return dist
+
 def get_dtw(wav_tensor_path, ref_tensor_path, max_shift_sec=10.0, frame_hop_sec=0.02):
     wav_tensor = np.load(wav_tensor_path, allow_pickle=True)
     ref_tensor = np.load(ref_tensor_path, allow_pickle=True)
     print("get_dtw:", wav_tensor.shape, ref_tensor.shape)
     # ppg20毫秒一个采样点
-    # 测试18秒到98秒的dtw
-    # wav_tensor = wav_tensor[18 * 1000 // 20:98 * 1000 // 20]
-    # ref_tensor = ref_tensor[18 * 1000 // 20:98 * 1000 // 20]
-    dist_mtx = cdist(wav_tensor, ref_tensor, metric="cosine")
+    max_shift_frames = int(max_shift_sec / frame_hop_sec)
+    if max_shift_sec == 0:
+        dist_mtx = cdist(wav_tensor, ref_tensor, metric="cosine")
+    else:
+        dist_mtx = cdist_cosine_windowed(
+            wav_tensor.astype(np.float32),
+            ref_tensor.astype(np.float32),
+            max_shift_frames
+        )
     # print(dist_mtx.shape)
     D, wp = librosa.sequence.dtw(
         C=dist_mtx,
