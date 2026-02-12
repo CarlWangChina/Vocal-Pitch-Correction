@@ -145,7 +145,7 @@ def audio_sync_normalize(wave_path, ref_path, out_path):
     audio_a_matched = loudness_match_ola(audio_a, audio_b, sr_a)
     soundfile.write(out_path, audio_a_matched, sr_a)
 
-def best_shift(a: List[int], b: List[int]) -> int:
+def best_shift(a: List[float], b: List[float]) -> float:
     assert len(a) == len(b)
     d = [ai - bi for ai, bi in zip(a, b)]
     d.sort()

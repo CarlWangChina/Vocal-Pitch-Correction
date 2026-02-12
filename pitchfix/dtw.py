@@ -66,6 +66,9 @@ def cdist_cosine_windowed(A, B, max_shift_frames):
 def get_dtw(wav_tensor_path, ref_tensor_path, max_shift_sec=10.0, frame_hop_sec=0.02):
     wav_tensor = np.load(wav_tensor_path, allow_pickle=True)
     ref_tensor = np.load(ref_tensor_path, allow_pickle=True)
+    return get_dtw_vec(wav_tensor, ref_tensor, max_shift_sec, frame_hop_sec)
+
+def get_dtw_vec(wav_tensor, ref_tensor, max_shift_sec=10.0, frame_hop_sec=0.02):
     print("get_dtw:", wav_tensor.shape, ref_tensor.shape)
     # ppg20毫秒一个采样点
     max_shift_frames = int(max_shift_sec / frame_hop_sec)

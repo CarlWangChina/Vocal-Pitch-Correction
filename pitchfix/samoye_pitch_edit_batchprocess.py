@@ -33,7 +33,7 @@ for filename_dir in os.listdir(project_root): # 遍历目录中的所有文件
             ref_path_wav = ref_path_ori.replace(".m4a", ".wav")
             user_path_wav = user_path_ori.replace(".m4a", ".wav")
             output_path = os.path.join("/data/code/PythonProjects/DiffPitcher/outputs/52首diffpitch修音高歌曲音频_f0替换修音/audio/",
-                                              filename_dir + "-修音.mp3")
+                                              filename_dir + "-修音-无dtw.mp3")
             if os.path.exists(output_path):
                 print("已存在，跳过:", output_path)
                 continue
@@ -44,18 +44,19 @@ for filename_dir in os.listdir(project_root): # 遍历目录中的所有文件
                 subprocess.run(["ffmpeg", "-i", user_path_ori, user_path_wav])
 
             subprocess.run([
-                "python", "pitchfix/samoye_pitch_edit.py", "asr-match",
+                "python", "pitchfix/samoye_pitch_edit.py", "f0-replace",
                 "--ref", ref_path_wav,
                 "--wav", user_path_wav,
-                "--out", os.path.join(path, filename_dir + "-修音.wav"),
-                "--songid", songid,
+                "--out", os.path.join(path, filename_dir + "-修音-无dtw.wav"),
                 "--use-f0-compare",
-                "--compare-method", "median",
-                "--available-note-ratio", "0.6"
+                "--L1optimize",
+                "--available-note-ratio", "0.8",
+                "--time-shift", "segmatch", 
+                # "--use-dtw-match"
             ])
 
             subprocess.run(["ffmpeg",
-                                "-i", os.path.join(path, filename_dir + "-修音.wav"),
+                                "-i", os.path.join(path, filename_dir + "-修音-无dtw.wav"),
                                 output_path
                                 ], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 

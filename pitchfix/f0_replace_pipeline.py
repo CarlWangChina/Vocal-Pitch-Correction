@@ -1,0 +1,667 @@
+import pyloudnorm as pyln
+import numpy as np
+import librosa
+import tempfile
+import math
+import soundfile
+import bisect
+from utils import get_pitch, get_ppg, get_vec, do_samoye, audio_sync_normalize, best_shift
+from sklearn.cluster import KMeans
+import numpy as np
+import matplotlib.pyplot as plt
+from matplotlib.ticker import MultipleLocator
+from scipy.signal import find_peaks
+from time_shift import optimal_shift_bounded
+from time_shift_inliers import max_inliers_shift_bounded
+from dtw import get_dtw_vec, dtw_upsample
+from contextlib import contextmanager
+import logging
+
+logger = logging.getLogger(__name__)
+logger.setLevel(logging.INFO)
+console_handler = logging.StreamHandler()
+console_handler.setLevel(logging.INFO)
+formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+console_handler.setFormatter(formatter)
+logger.addHandler(console_handler)
+
+class F0ReplacePipeline:
+    def __init__(self, ref_wave_path, ori_wave_path):
+        logger.info("create F0ReplacePipeline: ref_wave_path=%s, ori_wave_path=%s", ref_wave_path, ori_wave_path)
+        self.ref_wave_path = ref_wave_path
+        self.ori_wave_path = ori_wave_path
+        self.modified_audio_ori = None
+        self.modified_audio_ref = None
+        self.f0_ref = None
+        self.f0_ori = None
+        self.whisper_ref = None
+        self.whisper_ori = None
+        self.hubert_ref = None
+        self.hubert_ori = None
+        self.lufs_available = None
+
+    def get_audio_ref(self):
+        if self.modified_audio_ref is None:
+            logger.info("load ref audio")
+            self.modified_audio_ref, rate = librosa.load(self.ref_wave_path, sr=44100, mono=True)
+            
+            meter = pyln.Meter(rate)  # ITU-R BS.1770
+            # 先归一化到-15 LUFS
+            loudness = meter.integrated_loudness(self.modified_audio_ref)
+            self.modified_audio_ref = pyln.normalize.loudness(self.modified_audio_ref, loudness, -15.0)
+        else:
+            logger.info("use modified ref audio")
+        return self.modified_audio_ref
+    
+    def get_audio_ori(self):
+        if self.modified_audio_ori is None:
+            logger.info("load ori audio")
+            self.modified_audio_ori, rate = librosa.load(self.ori_wave_path, sr=44100, mono=True)
+
+            meter = pyln.Meter(rate)  # ITU-R BS.1770
+            # 先归一化到-15 LUFS
+            loudness = meter.integrated_loudness(self.modified_audio_ori)
+            self.modified_audio_ori = pyln.normalize.loudness(self.modified_audio_ori, loudness, -15.0)
+        else:
+            logger.info("use modified ori audio")
+        return self.modified_audio_ori
+    
+    @contextmanager
+    def get_audio_ref_path(self):
+        if self.modified_audio_ref is None:
+            logger.info("contextmanager:load ref audio")
+            yield self.ref_wave_path
+        else:
+            logger.info("contextmanager:load modified ref audio")
+            with tempfile.NamedTemporaryFile(suffix=".wav") as f:
+                soundfile.write(f.name, self.get_audio_ref(), 44100)
+                yield f.name
+
+    @contextmanager
+    def get_audio_ori_path(self):
+        if self.modified_audio_ori is None:
+            logger.info("contextmanager:load ori audio")
+            yield self.ori_wave_path
+        else:
+            logger.info("contextmanager:load modified ori audio")
+            with tempfile.NamedTemporaryFile(suffix=".wav") as f:
+                soundfile.write(f.name, self.get_audio_ori(), 44100)
+                yield f.name
+
+    @staticmethod
+    def calc_lufs_per_second(data, rate):
+        if data.ndim > 1:
+            data = np.mean(data, axis=1)  # 转单声道
+
+        meter = pyln.Meter(rate)  # ITU-R BS.1770
+        # 先归一化到-15 LUFS
+        loudness = meter.integrated_loudness(data)
+        data = pyln.normalize.loudness(data, loudness, -15.0)
+
+        total_seconds = int(len(data) / rate)
+
+        lufs_map = {}
+        for sec in range(total_seconds):
+            start = sec * rate
+            end = (sec + 1) * rate
+            block = data[start:end]
+            if len(block) < rate * 0.5:  # 太短就跳过
+                continue
+            loudness = meter.integrated_loudness(block)
+            lufs_map[sec] = loudness
+
+        return lufs_map
+    
+    @staticmethod
+    def get_second_available_lufs_from_audio(data_ori, rate_ori, data_ref, rate_ref, min_lufs=-40):
+        lufs_ori = F0ReplacePipeline.calc_lufs_per_second(data_ori, rate_ori)
+        lufs_ref = F0ReplacePipeline.calc_lufs_per_second(data_ref, rate_ref)
+        res = []
+        for i in range(min(len(lufs_ori), len(lufs_ref))):
+            if lufs_ori[i] > min_lufs and lufs_ref[i] > min_lufs:
+                res.append(True)
+            else:
+                res.append(False)
+        return res
+    
+    def get_second_available_lufs(self, min_lufs=-40):
+        ori = self.get_audio_ori()
+        ref = self.get_audio_ref()
+        return self.get_second_available_lufs_from_audio(ori, 44100, ref, 44100, min_lufs=min_lufs)
+
+
+    @staticmethod
+    def get_items_in_range(data, start, end):
+        left = bisect.bisect_left(data, start)
+        right = bisect.bisect_right(data, end)
+
+        for x in data[left:right]:
+            yield x
+
+    @staticmethod
+    def kmeans_pitch(pitch_list):
+        pitch = np.array(pitch_list).reshape(-1, 1)
+
+        # 防御性检查
+        if len(pitch) < 2:
+            return float(pitch[0])
+
+        kmeans = KMeans(
+            n_clusters=2,
+            random_state=0,
+            n_init="auto"
+        )
+        kmeans.fit(pitch)
+
+        centers = kmeans.cluster_centers_.flatten()
+        labels = kmeans.labels_
+
+        # 对中心排序（低音在前，高音在后）
+        centers_sorted = np.sort(centers)
+
+        # 默认策略：取较小的中心（更可能是真实基频）
+        return float(centers_sorted[0])
+    
+    @staticmethod
+    def load_f0_file(f0_path, return_tags=False):
+        tag = []
+        f0 = []
+        with open(f0_path, "r", encoding="utf-8") as f:
+            f0_lines = f.readlines()
+            for line in f0_lines:
+                line_arr = line.strip().split(",")
+                f0.append(int(line_arr[1]))
+                tag.append(line_arr[0])
+        if return_tags:
+            return f0, tag
+        else:
+            return f0
+    
+    @staticmethod
+    def load_f0_file_pair(f0_path):
+        f0 = []
+        with open(f0_path, "r", encoding="utf-8") as f:
+            f0_lines = f.readlines()
+            for line in f0_lines:
+                line_arr = line.strip().split(",")
+                f0.append((line_arr[0], int(line_arr[1])))
+        return f0
+    
+    @staticmethod
+    def save_f0_pair(f0, f0_path):
+        with open(f0_path, "w", encoding="utf-8") as f:
+            for item in f0:
+                f.write(f"{item[0]},{item[1]}\n")
+    
+    @contextmanager
+    def get_ref_f0_path(self):
+        with tempfile.NamedTemporaryFile(suffix=".txt", delete=True) as f:
+            f0_path = f.name
+            f0_data = self.get_ref_f0()
+            logger.info("contextmanager:save ref f0")
+            self.save_f0_pair(f0_data, f0_path)
+            yield f0_path
+
+    @contextmanager
+    def get_ori_f0_path(self):
+        with tempfile.NamedTemporaryFile(suffix=".txt", delete=True) as f:
+            f0_path = f.name
+            f0_data = self.get_ori_f0()
+            logger.info("contextmanager:save ori f0")
+            self.save_f0_pair(f0_data, f0_path)
+            yield f0_path
+    
+    # 计算f0
+    @staticmethod
+    def compute_f0(data_path):
+        with tempfile.NamedTemporaryFile(suffix=".txt", delete=True) as f:
+            f0_path = f.name
+            get_pitch(data_path, f0_path)
+            return F0ReplacePipeline.load_f0_file_pair(f0_path)
+
+    def get_ref_f0(self, force=False):
+        if self.f0_ref is None or force:
+            with self.get_audio_ref_path() as ref_wave_path:
+                logger.info("compute ref f0")
+                self.f0_ref = self.compute_f0(ref_wave_path)
+        return self.f0_ref
+
+    def get_ori_f0(self, force=False):
+        if self.f0_ori is None or force:
+            with self.get_audio_ori_path() as ori_wave_path:
+                logger.info("compute ori f0")
+                self.f0_ori = self.compute_f0(ori_wave_path)
+        return self.f0_ori
+    
+    # 计算whisper
+    @staticmethod
+    def compute_whisper(data_path):
+        with tempfile.NamedTemporaryFile(suffix=".npy", delete=True) as f:
+            whisper_path = f.name
+            get_ppg(data_path, whisper_path)
+            return np.load(whisper_path)
+    
+    def get_ref_whisper(self, force=False):
+        if self.whisper_ref is None or force:
+            with self.get_audio_ref_path() as ref_wave_path:
+                logger.info("compute ref whisper")
+                self.whisper_ref = self.compute_whisper(ref_wave_path)
+        return self.whisper_ref
+
+    def get_ori_whisper(self, force=False):
+        if self.whisper_ori is None or force:
+            with self.get_audio_ori_path() as ori_wave_path:
+                logger.info("compute ori whisper")
+                self.whisper_ori = self.compute_whisper(ori_wave_path)
+        return self.whisper_ori
+        
+    # 计算hubert
+    @staticmethod
+    def compute_hubert(data_path):
+        with tempfile.NamedTemporaryFile(suffix=".npy", delete=True) as f:
+            hubert_path = f.name
+            get_vec(data_path, hubert_path)
+            return np.load(hubert_path)
+        
+    def get_ref_hubert(self, force=False):
+        if self.hubert_ref is None or force:
+            with self.get_audio_ref_path() as ref_wave_path:
+                logger.info("compute ref hubert")
+                self.hubert_ref = self.compute_hubert(ref_wave_path)
+        return self.hubert_ref
+
+    def get_ori_hubert(self, force=False):
+        if self.hubert_ori is None or force:
+            with self.get_audio_ori_path() as ori_wave_path:
+                logger.info("compute ori hubert")
+                self.hubert_ori = self.compute_hubert(ori_wave_path)
+        return self.hubert_ori
+
+    # 执行音频片段复制
+    @staticmethod
+    def copy_segment(global_wav, copy_index_begin, copy_index_end, seg_shift):
+        copy_source_begin = copy_index_begin
+        copy_source_end = copy_index_end
+        copy_target_begin = copy_index_begin + seg_shift
+        copy_target_end = copy_index_end + seg_shift
+        copy_seg_size = copy_source_end - copy_source_begin
+        print(f"seg_shift={seg_shift} copy: ({copy_source_begin}, {copy_source_end}) -> ({copy_target_begin}, {copy_target_end})")
+        
+        # 采样点必须是整数索引
+        src_begin = int(copy_source_begin)
+        src_end   = int(copy_source_end)
+        dst_begin = int(copy_target_begin)
+        dst_end   = int(copy_target_end)
+
+        length = src_end - src_begin
+        if length <= 0:
+            return
+
+        # 边界保护（防止越界崩溃）
+        n = len(global_wav)
+        if src_begin < 0 or src_end > n or dst_begin < 0 or dst_end > n:
+            print("skip: out of range")
+            return
+
+        # ========== 双指针 memmove ==========
+        # 情况1：目标在源右侧且区间重叠 → 反向复制
+        if dst_begin > src_begin and dst_begin < src_end:
+            i = length - 1
+            while i >= 0:
+                global_wav[dst_begin + i] = global_wav[src_begin + i]
+                i -= 1
+
+        # 情况2：其它情况 → 正向复制
+        else:
+            i = 0
+            while i < length:
+                global_wav[dst_begin + i] = global_wav[src_begin + i]
+                i += 1
+        
+    def copy_segment_in_ref(self, copy_index_begin, copy_index_end, seg_shift):
+        self.copy_segment(self.get_audio_ref(), copy_index_begin, copy_index_end, seg_shift)
+        self.f0_ref = None
+        self.whisper_ref = None
+        self.hubert_ref = None
+
+    def copy_segment_in_ori(self, copy_index_begin, copy_index_end, seg_shift):
+        self.copy_segment(self.get_audio_ori(), copy_index_begin, copy_index_end, seg_shift)
+        self.f0_ori = None
+        self.whisper_ori = None
+        self.hubert_ori = None
+    
+    # 执行f0匹配
+    def match_f0(self, method="L1", available_note_ratio=0, f0_image_out_path=None, dump_peaks=False):
+        logger.info("match f0 method=%s", method)
+
+        lufs_avail = self.get_second_available_lufs()
+        
+        f0_ori_ori = self.get_ori_f0()
+        f0_ref_ori = self.get_ref_f0()
+        print("render_f0_replace: f0_ori_ori:", len(f0_ori_ori), "f0_ref_ori:", len(f0_ref_ori))
+        f0_ori_avail = []
+        f0_ref_avail = []
+        f0_ori_with_mute = []
+        f0_ref_with_mute = []
+        # print(len(lufs_avail), len(f0_ori_ori), len(f0_ref_ori))
+        for i in range(min(len(f0_ori_ori), len(f0_ref_ori))):
+            lufs_index = i//100
+            if f0_ori_ori[i][1] > 0 and f0_ref_ori[i][1] > 0 and lufs_index < len(lufs_avail) and lufs_avail[lufs_index]:
+                f0_ori_value = math.log(f0_ori_ori[i][1])/math.log(2)
+                f0_ref_value = math.log(f0_ref_ori[i][1])/math.log(2)
+                f0_ori_avail.append(f0_ori_value)
+                f0_ref_avail.append(f0_ref_value)
+                f0_ori_with_mute.append(f0_ori_value)
+                f0_ref_with_mute.append(f0_ref_value)
+            else:
+                f0_ori_with_mute.append(0)
+                f0_ref_with_mute.append(0)
+
+                
+        if available_note_ratio > 0:
+            print("render_f0_replace: available_note_ratio =", available_note_ratio)
+            # 只取前 available_note_ratio 的音符
+            f0_ori_avail = f0_ori_avail[:int(len(f0_ref_avail) * available_note_ratio)]
+            f0_ref_avail = f0_ref_avail[:int(len(f0_ref_avail) * available_note_ratio)]
+
+        print("render_f0_replace: available f0 count:", len(f0_ori_avail))
+        
+        if method == "L1":
+            print("render_f0_replace: use_L1_optimize")
+            # 尝试多个八度偏移，选择L1距离最小的那个
+            f0_delta = best_shift(f0_ori_avail, f0_ref_avail) #执行L1优化
+        else:
+            if method == "mean":
+                f0_ref = np.mean(f0_ref_avail)
+                f0_ori = np.mean(f0_ori_avail)
+            elif method == "median":
+                f0_ref = np.median(f0_ref_avail)
+                f0_ori = np.median(f0_ori_avail)
+            elif method == "kmeans":
+                # 将音频的 MIDI 音高（midi_pitches）进行 K-Means 聚类（n_clusters=2）。
+                # 对聚类中心进行排序，取较小的中心点（centers_sorted[0]）作为主歌/稳定段落的参考音高。
+                f0_ref = self.kmeans_pitch(f0_ref_avail)
+                f0_wav = self.kmeans_pitch(f0_ori_avail)
+            else:
+                raise Exception("Unknown method: " + method)
+            f0_delta = math.log(f0_wav / f0_ref)/math.log(2)
+
+        if f0_image_out_path is not None:
+            # drawing_f0_ori = f0_ori_avail
+            # drawing_f0_ref = f0_ref_avail
+            drawing_f0_ori = f0_ori_with_mute
+            drawing_f0_ref = f0_ref_with_mute
+            if dump_peaks:
+                peaks_ori, props_wav = find_peaks(
+                    np.array(drawing_f0_ori),
+                    height=0,          # 可改成例如 height=50 过滤低F0
+                    distance=5,        # 峰之间至少隔5帧
+                    prominence=0.4       # 峰必须有一定“凸出度”
+                )
+
+                peaks_ref, props_ref = find_peaks(
+                    np.array(drawing_f0_ref),
+                    height=0,
+                    distance=5,
+                    prominence=0.4
+                )
+                # print("Found peaks in f0_ori_avail at indices:", peaks_ori)
+                # print("Found peaks in f0_ref_avail at indices:", peaks_ref)
+
+            plt.figure(figsize=(80, 6))
+            ax = plt.gca()
+            ax.xaxis.set_major_locator(MultipleLocator(10))
+            ax.xaxis.set_minor_locator(MultipleLocator(1))
+            plt.plot(np.arange(len(drawing_f0_ori)) * 0.01, drawing_f0_ori, label='f0_ori_avail')
+            plt.plot(np.arange(len(drawing_f0_ref)) * 0.01, drawing_f0_ref, label='f0_ref_avail')
+
+            if dump_peaks:
+                # 标出 wav 的峰
+                plt.scatter(
+                    peaks_ori * 0.01,
+                    np.array(drawing_f0_ori)[peaks_ori],
+                    marker='o',
+                    s=30,
+                    label='wav peaks'
+                )
+
+                # 标出 ref 的峰
+                plt.scatter(
+                    peaks_ref * 0.01,
+                    np.array(drawing_f0_ref)[peaks_ref],
+                    marker='x',
+                    s=30,
+                    label='ref peaks'
+                )
+
+            plt.legend()
+            plt.xlabel('index')
+            plt.ylabel('value')
+            plt.title('Array Comparison')
+            plt.savefig(f0_image_out_path)
+            plt.close()
+
+        return f0_delta
+
+    def apply_f0_delta_to_ori(self, f0_delta):
+        f0_ori_ori = self.get_ori_f0()
+        for i in range(len(f0_ori_ori)):
+            f0_ori_ori[i] = (f0_ori_ori[i][0], round(f0_ori_ori[i][1] * (2 ** f0_delta)))
+
+    def apply_f0_delta_to_ref(self, f0_delta):
+        f0_ref_ori = self.get_ref_f0()
+        for i in range(len(f0_ref_ori)):
+            f0_ref_ori[i] = (f0_ref_ori[i][0], round(f0_ref_ori[i][1] * (2 ** f0_delta)))
+
+    # 对ori执行整体移动
+    def time_shift(self, use_seg_shift=True):
+        logger.info("processing time shift, use_seg_shift=%s", use_seg_shift)
+        lufs_avail = self.get_second_available_lufs()
+        f0_wav_ori = self.get_ori_f0()
+        f0_ref_ori = self.get_ref_f0()
+        f0_wav_avail = []
+        f0_ref_avail = []
+        for i in range(min(len(f0_wav_ori), len(f0_ref_ori))):
+                lufs_index = i//100
+                if f0_wav_ori[i][1] > 0 and f0_ref_ori[i][1] > 0 and lufs_index < len(lufs_avail) and lufs_avail[lufs_index]:
+                    f0_wav_avail.append(math.log(f0_wav_ori[i][1])/math.log(2))
+                    f0_ref_avail.append(math.log(f0_ref_ori[i][1])/math.log(2))
+                else:
+                    f0_wav_avail.append(0)
+                    f0_ref_avail.append(0)
+        # 查找峰
+        peaks_wav, props_wav = find_peaks(
+            np.array(f0_wav_avail),
+            height=0,          # 可改成例如 height=50 过滤低F0
+            distance=5,        # 峰之间至少隔5帧
+            prominence=0.4       # 峰必须有一定“凸出度”
+        )
+
+        peaks_ref, props_ref = find_peaks(
+            np.array(f0_ref_avail),
+            height=0,
+            distance=5,
+            prominence=0.4
+        )
+
+        peaks_wav_second = [float(x/100) for x in peaks_wav]
+        peaks_ref_second = [float(x/100) for x in peaks_ref]
+        # print("Detected peaks in peaks_wav_second (seconds):", peaks_wav_second)
+        # print("Detected peaks in peaks_ref_second (seconds):", peaks_ref_second)
+        try:
+            time_shift_global = optimal_shift_bounded(peaks_wav_second, peaks_ref_second, k_max=2, k_min=-2)
+        except Exception as e:
+            print("Error in optimal_shift_bounded:", e)
+            time_shift_global = 0
+        print("Calculated optimal time shift (seconds):", time_shift_global)
+
+        wav = self.get_audio_ori()
+        sr = 44100
+        time_shift_samples = int(time_shift_global * sr)
+        if time_shift_samples > 0:
+            wav = np.concatenate((np.zeros(time_shift_samples), wav))
+        elif time_shift_samples < 0:
+            wav = np.concatenate((wav[-time_shift_samples:], np.zeros(-time_shift_samples)))
+        self.modified_audio_ori = wav
+
+        if use_seg_shift:
+            # 应用到peaks_wav
+            for i in range(len(peaks_wav)):
+                peaks_wav[i] += time_shift_global*100
+                peaks_wav_second[i] += time_shift_global
+            
+            # 计算lufs_avail中的连续空白段
+            loud_status = []
+            current_status = False
+            current_seg_start_at = 0
+            
+            # lufs_avail往两边扩充1
+            lufs_avail_filled = [False] * len(lufs_avail)
+            for i in range(len(lufs_avail)):
+                lufs_avail_filled[i] = lufs_avail[i]
+                if i>= 1 and lufs_avail[i-1]:
+                    lufs_avail_filled[i] = True
+                if i+1 < len(lufs_avail) and lufs_avail[i+1]:
+                    lufs_avail_filled[i] = True
+            lufs_avail = lufs_avail_filled
+
+            for i in range(len(lufs_avail)):
+                if lufs_avail[i]!= current_status:
+                    loud_status.append((current_seg_start_at, i, current_status))
+                    current_status = lufs_avail[i]
+                    current_seg_start_at = i
+            if current_seg_start_at != len(lufs_avail):
+                loud_status.append((current_seg_start_at, len(lufs_avail), current_status))
+            print("Detected loud segments:", loud_status)
+            
+            # global_ref, sr = librosa.load(ref_wave_path, sr=sr, mono=True)
+            
+            for i in range(len(loud_status)):
+                if loud_status[i][2] == False:
+                    continue
+                move_space_before = sr
+                move_space_after = sr
+                if i > 0:
+                    left_seg = loud_status[i-1]
+                    assert left_seg[2] == False
+                    move_space_before = sr * (left_seg[1]-left_seg[0])
+                elif i == 0:
+                    move_space_before = 0
+                if i < len(loud_status)-1:
+                    right_seg = loud_status[i+1]
+                    assert right_seg[2] == False
+                    move_space_after = sr * (right_seg[1]-right_seg[0])
+                print(f"move_seg: begin={loud_status[i][0]},",
+                        f"end={loud_status[i][1]},",
+                        f"left={move_space_before/sr},",
+                        f"right={move_space_after/sr},",
+                        f"len={loud_status[i][1]-loud_status[i][0]}")
+                
+                # 找到范围内的peak
+                # wav_ref = global_ref[loud_status[i][0]*sr:loud_status[i][1]*sr]
+                # wav_ori = global_wav[loud_status[i][0]*sr:loud_status[i][1]*sr]
+                
+                seg_peaks_ref = []
+                seg_peaks_wav = []
+                for seg_peak_ref in self.get_items_in_range(peaks_ref_second, loud_status[i][0], loud_status[i][1]):
+                    seg_peaks_ref.append(seg_peak_ref*sr)
+                for seg_peak_wav in self.get_items_in_range(peaks_wav_second, loud_status[i][0], loud_status[i][1]):
+                    seg_peaks_wav.append(seg_peak_wav*sr)
+                
+                # print("peaks_ref:", [item / sr for item in seg_peaks_ref])
+                # print("peaks_wav:", [item / sr for item in seg_peaks_wav])
+
+                # 计算移动距离
+                # seg_shift = round(
+                #         optimal_shift_bounded(
+                #         seg_peaks_wav, 
+                #         seg_peaks_ref, 
+                #         -min(move_space_before, sr), 
+                #         min(move_space_after, sr)))
+                seg_shift = round(
+                    max_inliers_shift_bounded(
+                    seg_peaks_wav, 
+                    seg_peaks_ref, 
+                    0.1*sr, 
+                    -min(move_space_before, sr), 
+                    min(move_space_after, sr))[0])
+                
+                self.copy_segment_in_ori(loud_status[i][0]*sr, loud_status[i][1]*sr, seg_shift)
+        self.f0_ori = None
+        self.whisper_ori = None
+        self.hubert_ori = None
+
+    # 在时间上执行向量匹配(只影响f0)
+    def do_vec_match(self, use_vector="hubert"): #可选用hubert还是whisper
+        logger.info("do vec_match:use_vector=%s", use_vector)
+        if use_vector == "hubert":
+            f0_map = get_dtw_vec(self.get_ori_hubert(), self.get_ref_hubert())
+        elif use_vector == "whisper":
+            f0_map = get_dtw_vec(self.get_ori_whisper(), self.get_ref_whisper())
+        f0_map = dtw_upsample(f0_map)
+        ref_f0 = self.get_ref_f0()
+        tmp_f0 = [(item[0], item[1]) for item in ref_f0]
+        for i in range(len(tmp_f0)):
+            if i<len(f0_map):
+                mapping_value = f0_map[i]
+                if mapping_value >= 0 and mapping_value < len(tmp_f0):
+                    # print(tmp_f0[i], ref_f0[mapping_value])
+                    tmp_f0[i] = (tmp_f0[i][0], ref_f0[mapping_value][1])
+        logger.info("f0_ref update")
+        self.f0_ref = tmp_f0 # f0_ref是真正参与计算的f0
+
+
+    def render(self, output_path, spk_wave_path=None ,shift=0):
+        logger.info("rendering:output_path=%s", output_path)
+        with self.get_audio_ori_path() as ori_wave_path, \
+             self.get_ref_f0_path() as f0_ref_path, \
+             tempfile.NamedTemporaryFile(suffix=".wav") as wav_wave_path_temp:
+            # render(ori_wave_path, ref_wave_path, output_path)
+            if spk_wave_path is None:
+                spk_wave_path = ori_wave_path
+            do_samoye(
+                ori_wave_path,
+                spk_wave_path,
+                wav_wave_path_temp.name,
+                shift=shift,
+                pit_path=f0_ref_path)
+            audio_sync_normalize(wav_wave_path_temp.name, ori_wave_path, output_path)
+    
+def render(
+        ref_wave_path,
+        wav_wave_path,
+        out_wave_path,
+        f0_compare="L1",
+        available_note_ratio=0.8,
+        shift=0,
+        time_shift="auto",
+        spk_wave_path=None,
+        dtw_match="whisper",
+    ):
+    logger.info("call F0ReplacePipeline")
+
+    processor = F0ReplacePipeline(
+        ref_wave_path=ref_wave_path,
+        ori_wave_path=wav_wave_path)
+    if time_shift is not None:
+        processor.time_shift(time_shift=="seg")
+    if dtw_match is not None:
+        processor.do_vec_match(dtw_match)
+    if f0_compare is not None:
+        processor.apply_f0_delta_to_ref(
+            processor.match_f0(method=f0_compare, available_note_ratio=available_note_ratio)
+        )
+    processor.render(output_path=out_wave_path, spk_wave_path=spk_wave_path, shift=shift)
+
+if __name__== "__main__":
+    render(
+        ref_wave_path="outputs/52首diffpitch修音高歌曲音频/444234年轮815分/444234年轮815分-原唱干声.wav",
+        wav_wave_path="outputs/audio_test_20260130/444234年轮815分/用户演唱干声.wav",
+        out_wave_path="test.wav",
+        f0_compare="L1",
+        available_note_ratio=0.8,
+        shift=0,
+        time_shift="seg",
+        spk_wave_path=None,
+        dtw_match="whisper",
+    )
