@@ -64,7 +64,7 @@ def get_song_ids():
             yield int(file.split("-")[0])
 
 if __name__ == "__main__":
-    num_worker = 1
+    num_worker = 8
     process_lists = [[] for _ in range(num_worker)]
     count = 0
     for songid in get_song_ids():

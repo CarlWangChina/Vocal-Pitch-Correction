@@ -131,7 +131,6 @@ class Processor:
             if not (self.device == "cpu"):
                 feats = feats.half()
             with torch.no_grad():
-                print(feats.shape)
                 vec = self.hubert.units(feats)
                 vec = vec.view(-1, vec.shape[-1]).data.cpu().float().numpy()
                 vec_a.extend(vec)
