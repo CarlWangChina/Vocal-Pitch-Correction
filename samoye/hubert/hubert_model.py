@@ -68,6 +68,11 @@ class HubertSoft(Hubert):
     @torch.inference_mode()
     def units(self, wav: torch.Tensor) -> torch.Tensor:
         wav = t_func.pad(wav, ((400 - 320) // 2, (400 - 320) // 2))
+        min_len = 400
+        if wav.size(-1) < min_len:
+            pad = min_len - wav.size(-1)
+            wav = t_func.pad(wav, (0, pad))
+
         x, _ = self.encode(wav)
         return self.proj(x)
 
