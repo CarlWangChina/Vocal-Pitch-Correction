@@ -1,3 +1,5 @@
+import statistics
+
 import pyloudnorm as pyln
 import numpy as np
 import librosa
@@ -245,11 +247,12 @@ class Pipeline:
         self.hubert_ori = None
         self.lufs_available = None
         self.processor = processor
+        self.sample_rate = processor.samoye_config.data.sampling_rate
         
     def get_audio_ref(self):
         if self.modified_audio_ref is None:
             logger.info("load ref audio")
-            self.modified_audio_ref, rate = librosa.load(self.ref_wave_path, sr=44100, mono=True)
+            self.modified_audio_ref, rate = librosa.load(self.ref_wave_path, sr=self.sample_rate, mono=True)
             
             meter = pyln.Meter(rate)  # ITU-R BS.1770
             # 先归一化到-15 LUFS
@@ -262,7 +265,7 @@ class Pipeline:
     def get_audio_ori(self):
         if self.modified_audio_ori is None:
             logger.info("load ori audio")
-            self.modified_audio_ori, rate = librosa.load(self.ori_wave_path, sr=44100, mono=True)
+            self.modified_audio_ori, rate = librosa.load(self.ori_wave_path, sr=self.sample_rate, mono=True)
 
             meter = pyln.Meter(rate)  # ITU-R BS.1770
             # 先归一化到-15 LUFS
@@ -280,7 +283,7 @@ class Pipeline:
         else:
             logger.info("contextmanager:load modified ref audio")
             with tempfile.NamedTemporaryFile(suffix=".wav") as f:
-                soundfile.write(f.name, self.get_audio_ref(), 44100)
+                soundfile.write(f.name, self.get_audio_ref(), self.sample_rate)
                 yield f.name
 
     @contextmanager
@@ -291,7 +294,7 @@ class Pipeline:
         else:
             logger.info("contextmanager:load modified ori audio")
             with tempfile.NamedTemporaryFile(suffix=".wav") as f:
-                soundfile.write(f.name, self.get_audio_ori(), 44100)
+                soundfile.write(f.name, self.get_audio_ori(), self.sample_rate)
                 yield f.name
 
     @staticmethod
@@ -333,7 +336,12 @@ class Pipeline:
     def get_second_available_lufs(self, min_lufs=-40):
         ori = self.get_audio_ori()
         ref = self.get_audio_ref()
-        return self.get_second_available_lufs_from_audio(ori, 44100, ref, 44100, min_lufs=min_lufs)
+        return self.get_second_available_lufs_from_audio(
+            ori,
+            self.sample_rate, 
+            ref, 
+            self.sample_rate, 
+            min_lufs=min_lufs)
 
 
     @staticmethod
@@ -421,42 +429,42 @@ class Pipeline:
         if self.f0_ref is None or force:
             ref_wave = self.get_audio_ref()
             logger.info("compute ref f0")
-            self.f0_ref = self.processor.compute_f0_with_time(ref_wave, 44100)
+            self.f0_ref = self.processor.compute_f0_with_time(ref_wave, self.sample_rate)
         return self.f0_ref
 
     def get_ori_f0(self, force=False):
         if self.f0_ori is None or force:
             ori_wave = self.get_audio_ori()
             logger.info("compute ori f0")
-            self.f0_ori = self.processor.compute_f0_with_time(ori_wave, 44100)
+            self.f0_ori = self.processor.compute_f0_with_time(ori_wave, self.sample_rate)
         return self.f0_ori
 
     def get_ref_whisper(self, force=False):
         if self.whisper_ref is None or force:
             ref_wave = self.get_audio_ref()
             logger.info("compute ref whisper")
-            self.whisper_ref = self.processor.compute_whisper(ref_wave, 44100)
+            self.whisper_ref = self.processor.compute_whisper(ref_wave, self.sample_rate)
         return self.whisper_ref
 
     def get_ori_whisper(self, force=False):
         if self.whisper_ori is None or force:
             ori_wave = self.get_audio_ori()
             logger.info("compute ori whisper")
-            self.whisper_ori = self.processor.compute_whisper(ori_wave, 44100)
+            self.whisper_ori = self.processor.compute_whisper(ori_wave, self.sample_rate)
         return self.whisper_ori
         
     def get_ref_hubert(self, force=False):
         if self.hubert_ref is None or force:
             ref_wave = self.get_audio_ref()
             logger.info("compute ref hubert")
-            self.hubert_ref = self.processor.compute_hubert(ref_wave, 44100)
+            self.hubert_ref = self.processor.compute_hubert(ref_wave, self.sample_rate)
         return self.hubert_ref
 
     def get_ori_hubert(self, force=False):
         if self.hubert_ori is None or force:
             logger.info("compute ori hubert")
             ori_wave = self.get_audio_ori()
-            self.hubert_ori = self.processor.compute_hubert(ori_wave, 44100)
+            self.hubert_ori = self.processor.compute_hubert(ori_wave, self.sample_rate)
         return self.hubert_ori
 
     # 执行音频片段复制
@@ -680,7 +688,7 @@ class Pipeline:
         logger.info("Calculated optimal time shift (seconds):%s", time_shift_global)
 
         wav = self.get_audio_ori()
-        sr = 44100
+        sr = self.sample_rate
         time_shift_samples = int(time_shift_global * sr)
         if time_shift_samples > 0:
             wav = np.concatenate((np.zeros(time_shift_samples), wav))
@@ -796,41 +804,56 @@ class Pipeline:
 
 
     def render(self, output_path, spk_wave_path=None ,shift=0):
+        assert isinstance(output_path, str)
+        assert isinstance(shift, int)
         logger.info("rendering:output_path=%s", output_path)
         with self.get_audio_ori_path() as ori_audio:
+            target_f0 = self.get_ref_f0()
+            f0_tmp = [item[1] for item in target_f0]
+            self.f0_max = max(f0_tmp)
+            self.f0_min = min(f0_tmp)
+            self.f0_mean = statistics.mean(f0_tmp)
+            self.f0_std = statistics.stdev(f0_tmp)
+            self.f0_median = statistics.median(f0_tmp)
             res = self.processor.generate(
                 self.get_ori_whisper(),
-                self.get_ref_f0(),
+                target_f0,
                 self.get_ori_hubert(),
                 shift,
                 spk_wave_path if spk_wave_path else ori_audio
             )
-            
-            if self.processor.samoye_config.data.sampling_rate != 44100:
-                res = librosa.resample(
-                    res, 
-                    orig_sr=self.processor.samoye_config.data.sampling_rate, 
-                    target_sr=44100)
-            audio_a_matched = loudness_match_ola(res, self.get_audio_ori(), 44100)
+            res = loudness_match_ola(res, self.get_audio_ori(), self.sample_rate)
             soundfile.write(
                 file=output_path,
-                samplerate=44100,
-                data=audio_a_matched,
+                samplerate=self.processor.samoye_config.data.sampling_rate,
+                data=res,
             )
+    
+    def render_multi_shift(self, output:list[tuple[str, int]], spk_wave_path=None):
+        with self.get_audio_ori_path() as ori_audio:
+            target_f0 = self.get_ref_f0()
+            f0_tmp = [item[1] for item in target_f0]
+            self.f0_max = max(f0_tmp)
+            self.f0_min = min(f0_tmp)
+            self.f0_mean = statistics.mean(f0_tmp)
+            self.f0_std = statistics.stdev(f0_tmp)
+            self.f0_median = statistics.median(f0_tmp)
 
-        # with self.get_audio_ori_path() as ori_wave_path, \
-        #      self.get_ref_f0_path() as f0_ref_path, \
-        #      tempfile.NamedTemporaryFile(suffix=".wav") as wav_wave_path_temp:
-        #     # render(ori_wave_path, ref_wave_path, output_path)
-        #     if spk_wave_path is None:
-        #         spk_wave_path = ori_wave_path
-        #     do_samoye(
-        #         ori_wave_path,
-        #         spk_wave_path,
-        #         wav_wave_path_temp.name,
-        #         shift=shift,
-        #         pit_path=f0_ref_path)
-        #     audio_sync_normalize(wav_wave_path_temp.name, ori_wave_path, output_path)
+            for item in output:
+                res = self.processor.generate(
+                    self.get_ori_whisper(),
+                    target_f0,
+                    self.get_ori_hubert(),
+                    item[1],
+                    spk_wave_path if spk_wave_path else ori_audio
+                )
+                res = loudness_match_ola(res, self.get_audio_ori(), self.sample_rate)
+                soundfile.write(
+                    file=item[0],
+                    samplerate=self.processor.samoye_config.data.sampling_rate,
+                    data=res,
+                )
+
     
     def process_simple_samoye(ori_wave_path, spk_wave_path, ref_wave_path, shift=0):
         do_samoye(

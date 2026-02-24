@@ -1,0 +1,195 @@
+import os
+import traceback
+from multiprocessing import Queue
+
+import librosa
+import soundfile
+import pyloudnorm as pyln
+from f0_replace_pipeline import render, Processor, Pipeline  # 替换为你的模块路径
+import asyncio
+import uuid
+from multiprocessing import Process, Queue
+
+
+class WorkerWrapper:
+    def __init__(self, worker_id, gpu_id):
+        self.task_queue = Queue()
+        self.process = Process(
+            target=worker_main,
+            args=(worker_id, gpu_id, self.task_queue, None),  # result_queue 后面统一
+        )
+        self.busy = False
+
+
+class WorkerPool:
+    def __init__(self, gpu_ids):
+        self.task_queue = Queue()
+        self.result_queue = Queue()
+        self.workers = []
+        self.pending = {}  # request_id -> Future
+
+        for i, gpu_id in enumerate(gpu_ids):
+            p = Process(
+                target=worker_main,
+                args=(i, gpu_id, self.task_queue, self.result_queue),
+            )
+            p.start()
+
+            self.workers.append({
+                "id": i,
+                "gpu": gpu_id,
+                "process": p,
+                "busy": False
+            })
+
+        asyncio.create_task(self._result_listener())
+
+    async def _result_listener(self):
+        loop = asyncio.get_running_loop()
+        while True:
+            result = await loop.run_in_executor(
+                None, self.result_queue.get
+            )
+
+            request_id = result["id"]
+
+            future = self.pending.pop(request_id, None)
+            if future:
+                future.set_result(result)
+
+            # 标记 worker 空闲
+            # 简化处理：直接标记所有 worker 可能空闲
+            for w in self.workers:
+                w["busy"] = False
+
+    async def submit(self, task_data):
+        # 等待空闲 worker
+        while True:
+            for w in self.workers:
+                if not w["busy"]:
+                    w["busy"] = True
+                    break
+            else:
+                await asyncio.sleep(0.1)
+                continue
+            break
+
+        request_id = str(uuid.uuid4())
+        task_data["id"] = request_id
+
+        loop = asyncio.get_running_loop()
+        future = loop.create_future()
+        self.pending[request_id] = future
+
+        self.task_queue.put(task_data)
+
+        result = await future
+        return result
+
+def worker_main(
+    worker_id: int,
+    gpu_id: int,
+    task_queue: Queue,
+    result_queue: Queue,
+):
+    # 绑定 GPU
+    os.environ["CUDA_VISIBLE_DEVICES"] = str(gpu_id)
+
+    print(f"[Worker {worker_id}] bind to GPU {gpu_id}")
+
+    # 每个进程只初始化一次 Processor
+    processor = Processor(device="cuda")
+
+    while True:
+        task = task_queue.get()
+
+        if task is None:
+            break  # 退出信号
+
+        request_id = task["id"]
+
+        try:
+            if not task.get("samoye_only", False):
+
+                detection_pitch_shift = 0
+
+                pipeline = Pipeline(
+                    ref_wave_path=task["ref_wave_path"],
+                    ori_wave_path=task["wav_wave_path"],
+                    processor=processor,)
+                if task.get("time_shift") is not None:
+                    pipeline.time_shift(task["time_shift"]=="seg")
+                if task.get("dtw_match") is not None:
+                    pipeline.do_vec_match(task["dtw_match"])
+                if task.get("f0_compare") is not None:
+                    detection_pitch_shift = pipeline.match_f0(method=task["f0_compare"], available_note_ratio=task.get("available_note_ratio", 0.8))
+                    pipeline.apply_f0_delta_to_ref(detection_pitch_shift)
+                if isinstance(task["out_wave_path"], list):
+                    shifts = task.get("shift")
+                    if isinstance(shifts, list) and len(shifts) == len(task["out_wave_path"]):
+                        outputs = []
+                        for out_path, shift in zip(task["out_wave_path"], shifts):
+                            outputs.append((out_path, int(shift)))
+                        pipeline.render_multi_shift(output=outputs, spk_wave_path=task.get("spk_wave_path"))
+                    else:
+                        raise ValueError("shift should be a list with the same length as out_wave_path when out_wave_path is a list")
+                else:
+                    pipeline.render(output_path=task["out_wave_path"], spk_wave_path=task.get("spk_wave_path"), shift=int(task.get("shift", 0)))
+
+                result_queue.put({
+                    "id": request_id,
+                    "status": "ok",
+                    "detection_pitch_shift_octave": detection_pitch_shift,
+                    "detection_pitch_shift": detection_pitch_shift*12,
+                    "f0_max": pipeline.f0_max,
+                    "f0_min": pipeline.f0_min,
+                    "f0_mean": pipeline.f0_mean,
+                    "f0_std": pipeline.f0_std,
+                    "f0_median": pipeline.f0_median,
+                })
+            else:
+                audio, sr = librosa.load(task["wav_wave_path"], mono=True, sr=16000)
+                meter = pyln.Meter(sr)  # ITU-R BS.1770
+                # 先归一化到-15 LUFS
+                loudness = meter.integrated_loudness(audio)
+                audio = pyln.normalize.loudness(audio, loudness, -15.0)
+                pit = processor.compute_f0_with_time(audio, sr)
+                ppg = processor.compute_whisper(audio, sr)
+                vec = processor.compute_hubert(audio, sr)
+                if isinstance(task["out_wave_path"], list):
+                    shifts = task.get("shift")
+                    if isinstance(shifts, list) and len(shifts) == len(task["out_wave_path"]):
+                        outputs = []
+                        for out_path, shift in zip(task["out_wave_path"], shifts):
+                            res = processor.generate(
+                                ppg = ppg,
+                                pit = pit,
+                                vec = vec,
+                                shift=int(shift),
+                                spk = task["ref_wave_path"]
+                            )
+                            res_sr = processor.samoye_config.data.sampling_rate
+                            soundfile.write(out_path, res, res_sr)
+                    else:
+                        raise ValueError("shift should be a list with the same length as out_wave_path when out_wave_path is a list")
+                else:
+                    res = processor.generate(
+                        ppg = ppg,
+                        pit = pit,
+                        vec = vec,
+                        shift=task.get("shift", 0),
+                        spk = task["ref_wave_path"]
+                    )
+                    res_sr = processor.samoye_config.data.sampling_rate
+                    soundfile.write(task["out_wave_path"], res, res_sr)
+                result_queue.put({
+                    "id": request_id,
+                    "status": "ok",
+                })
+
+        except Exception as e:
+            result_queue.put({
+                "id": request_id,
+                "status": "error",
+                "error": traceback.format_exc()
+            })
