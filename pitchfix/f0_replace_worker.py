@@ -117,11 +117,11 @@ def worker_main(
                     ref_wave_path=task["ref_wave_path"],
                     ori_wave_path=task["wav_wave_path"],
                     processor=processor,)
-                if task.get("time_shift") is not None:
+                if task.get("time_shift") in ["seg", "all"]:
                     pipeline.time_shift(task["time_shift"]=="seg")
-                if task.get("dtw_match") is not None:
+                if task.get("dtw_match") in ["whisper", "hubert"]:
                     pipeline.do_vec_match(task["dtw_match"])
-                if task.get("f0_compare") is not None:
+                if task.get("f0_compare") in ["L1", "mean", "median", "kmeans"]:
                     detection_pitch_shift = pipeline.match_f0(method=task["f0_compare"], available_note_ratio=task.get("available_note_ratio", 0.8))
                     pipeline.apply_f0_delta_to_ref(detection_pitch_shift)
                 if isinstance(task["out_wave_path"], list):
