@@ -73,8 +73,73 @@ def do_samoye(wave_path, ref_path, out_path, ppg_path=None, vec_path=None, pit_p
         if pit_temp is not None:
             pit_temp.close()
 
-
 def loudness_match_ola(
+    audio_a: np.ndarray,
+    audio_b: np.ndarray,
+    sr: int,
+    seg_len: int = 65536,
+    max_gain_db: float = 30.0,
+) -> np.ndarray:
+    """
+    OLA 分段 RMS 响度匹配（数值稳定版本）
+
+    audio_a: 被修改音频 (mono, float32/64)
+    audio_b: 参考音频 (mono, float32/64)
+    sr: 采样率（此版本未使用，仅保持接口一致）
+    seg_len: 分段长度
+    max_gain_db: 最大允许增益（防爆）
+    """
+
+    assert audio_a.ndim == 1
+    assert audio_b.ndim == 1
+
+    hop = seg_len // 4
+    length = min(len(audio_a), len(audio_b))
+
+    audio_a = audio_a[:length].astype(np.float64)
+    audio_b = audio_b[:length].astype(np.float64)
+
+    window = np.hanning(seg_len)
+
+    out = np.zeros(length, dtype=np.float64)
+    weight = np.zeros(length, dtype=np.float64)
+
+    max_gain = 10 ** (max_gain_db / 20)
+
+    for start in range(0, length - seg_len + 1, hop):
+        end = start + seg_len
+
+        seg_a = audio_a[start:end]
+        seg_b = audio_b[start:end]
+
+        # --- RMS 计算（带 epsilon 防止除零） ---
+        rms_a = np.sqrt(np.mean(seg_a**2) + 1e-12)
+        rms_b = np.sqrt(np.mean(seg_b**2) + 1e-12)
+
+        if rms_a < 1e-10:
+            continue
+
+        gain = rms_b / rms_a
+
+        # 限制最大增益
+        gain = np.clip(gain, 1.0 / max_gain, max_gain)
+
+        seg_matched = seg_a * gain
+        seg_windowed = seg_matched * window
+
+        out[start:end] += seg_windowed
+        weight[start:end] += window
+
+    # OLA 归一化
+    nonzero = weight > 1e-8
+    out[nonzero] /= weight[nonzero]
+
+    # 全局清洗（防止任何异常值流出）
+    out = np.nan_to_num(out, nan=0.0, posinf=0.0, neginf=0.0)
+
+    return out.astype(audio_a.dtype)
+
+def loudness_match_ola_lufs(
     audio_a: np.ndarray,
     audio_b: np.ndarray,
     sr: int,
@@ -84,20 +149,22 @@ def loudness_match_ola(
     audio_a: 被修改音频 (float32/float64, mono)
     audio_b: 参考音频 (float32/float64, mono)
     """
-    hop = seg_len // 4
-
     assert audio_a.ndim == 1
     assert audio_b.ndim == 1
 
-    meter = pyln.Meter(sr)
+    hop = seg_len // 4
+    length = min(len(audio_a), len(audio_b))
+
+    audio_a = audio_a[:length].astype(np.float64)
+    audio_b = audio_b[:length].astype(np.float64)
+
     window = np.hanning(seg_len)
 
-    length = min(len(audio_a), len(audio_b))
-    audio_a = audio_a[:length]
-    audio_b = audio_b[:length]
+    out = np.zeros(length, dtype=np.float64)
+    weight = np.zeros(length, dtype=np.float64)
 
-    out = np.zeros(length)
-    weight = np.zeros(length)
+    meter = pyln.Meter(sr)
+    max_gain_db = float(max_gain_db)
 
     for start in range(0, length - seg_len + 1, hop):
         end = start + seg_len
@@ -105,37 +172,33 @@ def loudness_match_ola(
         seg_a = audio_a[start:end]
         seg_b = audio_b[start:end]
 
-        # 测量参考音频响度
         try:
             lufs_ref = meter.integrated_loudness(seg_b)
+            lufs_a = meter.integrated_loudness(seg_a)
         except Exception:
             continue
 
-        if not np.isfinite(lufs_ref):
+        # 严格有限性检查
+        if not np.isfinite(lufs_ref) or not np.isfinite(lufs_a):
             continue
 
-        # 测量被修改音频响度
-        lufs_a = meter.integrated_loudness(seg_a)
-
-        # 计算线性增益
         gain_db = lufs_ref - lufs_a
+        gain_db = np.clip(gain_db, -max_gain_db, max_gain_db)
+
         gain = 10 ** (gain_db / 20)
 
-        # 应用增益
-        seg_a_matched = seg_a * gain
+        seg_matched = seg_a * gain
+        seg_windowed = seg_matched * window
 
-        # 加窗
-        seg_a_windowed = seg_a_matched * window
-
-        # Overlap-Add
-        out[start:end] += seg_a_windowed
+        out[start:end] += seg_windowed
         weight[start:end] += window
 
-    # 防止除零
     nonzero = weight > 1e-8
     out[nonzero] /= weight[nonzero]
 
-    return out
+    out = np.nan_to_num(out, nan=0.0, posinf=0.0, neginf=0.0)
+
+    return out.astype(audio_a.dtype)
 
 
 def audio_sync_normalize(wave_path, ref_path, out_path):

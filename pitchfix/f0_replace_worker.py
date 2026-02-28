@@ -9,7 +9,15 @@ from f0_replace_pipeline import render, Processor, Pipeline  # 替换为你的�
 import asyncio
 import uuid
 from multiprocessing import Process, Queue
+import logging
 
+logger = logging.getLogger(__name__)
+logger.setLevel(logging.INFO)
+console_handler = logging.StreamHandler()
+console_handler.setLevel(logging.INFO)
+formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+console_handler.setFormatter(formatter)
+logger.addHandler(console_handler)
 
 class WorkerWrapper:
     def __init__(self, worker_id, gpu_id):
@@ -110,6 +118,7 @@ def worker_main(
 
         try:
             if not task.get("samoye_only", False):
+                logger.info("do f0_replace")
 
                 detection_pitch_shift = 0
 
@@ -118,10 +127,13 @@ def worker_main(
                     ori_wave_path=task["wav_wave_path"],
                     processor=processor,)
                 if task.get("time_shift") in ["seg", "all"]:
+                    logger.info(f"do time shift with {task['time_shift']}")
                     pipeline.time_shift(task["time_shift"]=="seg")
                 if task.get("dtw_match") in ["whisper", "hubert"]:
+                    logger.info(f"do vec match with {task['dtw_match']}")
                     pipeline.do_vec_match(task["dtw_match"])
                 if task.get("f0_compare") in ["L1", "mean", "median", "kmeans"]:
+                    logger.info(f"compare f0 with {task['f0_compare']}")
                     detection_pitch_shift = pipeline.match_f0(method=task["f0_compare"], available_note_ratio=task.get("available_note_ratio", 0.8))
                     pipeline.apply_f0_delta_to_ref(detection_pitch_shift)
                 if isinstance(task["out_wave_path"], list):
@@ -148,6 +160,7 @@ def worker_main(
                     "f0_median": pipeline.f0_median,
                 })
             else:
+                logger.info("do samoye")
                 audio, sr = librosa.load(task["wav_wave_path"], mono=True, sr=16000)
                 meter = pyln.Meter(sr)  # ITU-R BS.1770
                 # 先归一化到-15 LUFS

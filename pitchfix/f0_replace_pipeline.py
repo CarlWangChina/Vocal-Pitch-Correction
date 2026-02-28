@@ -174,6 +174,7 @@ class Processor:
         pitch = np.repeat(pitch, 2, -1)  # 320 -> 160 * 2
         pitch = crepe.filter.mean(pitch, 5)
         pitch = pitch.squeeze(0)
+        logger.info("f0 shape: %s max: %s min: %s", pitch.shape, pitch.max(), pitch.min())
         return pitch
     
     def compute_f0_with_time(self, audio, sr):
@@ -251,37 +252,37 @@ class Pipeline:
         
     def get_audio_ref(self):
         if self.modified_audio_ref is None:
-            logger.info("load ref audio")
+            # logger.info("load ref audio")
             self.modified_audio_ref, rate = librosa.load(self.ref_wave_path, sr=self.sample_rate, mono=True)
             
             meter = pyln.Meter(rate)  # ITU-R BS.1770
             # 先归一化到-15 LUFS
             loudness = meter.integrated_loudness(self.modified_audio_ref)
             self.modified_audio_ref = pyln.normalize.loudness(self.modified_audio_ref, loudness, -15.0)
-        else:
-            logger.info("use modified ref audio")
+        # else:
+        #     logger.info("use modified ref audio")
         return self.modified_audio_ref
     
     def get_audio_ori(self):
         if self.modified_audio_ori is None:
-            logger.info("load ori audio")
+            # logger.info("load ori audio")
             self.modified_audio_ori, rate = librosa.load(self.ori_wave_path, sr=self.sample_rate, mono=True)
 
             meter = pyln.Meter(rate)  # ITU-R BS.1770
             # 先归一化到-15 LUFS
             loudness = meter.integrated_loudness(self.modified_audio_ori)
             self.modified_audio_ori = pyln.normalize.loudness(self.modified_audio_ori, loudness, -15.0)
-        else:
-            logger.info("use modified ori audio")
+        # else:
+        #     logger.info("use modified ori audio")
         return self.modified_audio_ori
     
     @contextmanager
     def get_audio_ref_path(self):
         if self.modified_audio_ref is None:
-            logger.info("contextmanager:load ref audio")
+            # logger.info("contextmanager:load ref audio")
             yield self.ref_wave_path
         else:
-            logger.info("contextmanager:load modified ref audio")
+            # logger.info("contextmanager:load modified ref audio")
             with tempfile.NamedTemporaryFile(suffix=".wav") as f:
                 soundfile.write(f.name, self.get_audio_ref(), self.sample_rate)
                 yield f.name
@@ -289,10 +290,10 @@ class Pipeline:
     @contextmanager
     def get_audio_ori_path(self):
         if self.modified_audio_ori is None:
-            logger.info("contextmanager:load ori audio")
+            # logger.info("contextmanager:load ori audio")
             yield self.ori_wave_path
         else:
-            logger.info("contextmanager:load modified ori audio")
+            # logger.info("contextmanager:load modified ori audio")
             with tempfile.NamedTemporaryFile(suffix=".wav") as f:
                 soundfile.write(f.name, self.get_audio_ori(), self.sample_rate)
                 yield f.name
@@ -803,33 +804,13 @@ class Pipeline:
         self.f0_ref = tmp_f0 # f0_ref是真正参与计算的f0
 
 
-    def render(self, output_path, spk_wave_path=None ,shift=0):
+    def render(self, output_path, spk_wave_path=None ,shift=0, out_f0_image=None):
         assert isinstance(output_path, str)
         assert isinstance(shift, int)
         logger.info("rendering:output_path=%s", output_path)
-        with self.get_audio_ori_path() as ori_audio:
-            target_f0 = self.get_ref_f0()
-            f0_tmp = [item[1] for item in target_f0]
-            self.f0_max = max(f0_tmp)
-            self.f0_min = min(f0_tmp)
-            self.f0_mean = statistics.mean(f0_tmp)
-            self.f0_std = statistics.stdev(f0_tmp)
-            self.f0_median = statistics.median(f0_tmp)
-            res = self.processor.generate(
-                self.get_ori_whisper(),
-                target_f0,
-                self.get_ori_hubert(),
-                shift,
-                spk_wave_path if spk_wave_path else ori_audio
-            )
-            res = loudness_match_ola(res, self.get_audio_ori(), self.sample_rate)
-            soundfile.write(
-                file=output_path,
-                samplerate=self.processor.samoye_config.data.sampling_rate,
-                data=res,
-            )
+        self.render_multi_shift([(output_path, shift)], spk_wave_path, out_f0_image)
     
-    def render_multi_shift(self, output:list[tuple[str, int]], spk_wave_path=None):
+    def render_multi_shift(self, output:list[tuple[str, int]], spk_wave_path=None, out_f0_image=None):
         with self.get_audio_ori_path() as ori_audio:
             target_f0 = self.get_ref_f0()
             f0_tmp = [item[1] for item in target_f0]
@@ -839,20 +820,84 @@ class Pipeline:
             self.f0_std = statistics.stdev(f0_tmp)
             self.f0_median = statistics.median(f0_tmp)
 
+            if out_f0_image is not None:
+                plt.figure(figsize=(80, 6))
+
+                ori_f0 = self.get_ori_f0()
+                ref_f0 = self.get_ref_f0()
+
+                plt.plot([item[1] for item in ori_f0], label="ori")
+                plt.plot([item[1] for item in ref_f0], label="ref")
+            
+            lufs_avail = self.get_second_available_lufs()
+            res_map = dict()
+
+            # 测试是否出现了倍频的情况
+            res_map[0] = self.processor.generate(
+                self.get_ori_whisper(),
+                target_f0,
+                self.get_ori_hubert(),
+                0,
+                spk_wave_path if spk_wave_path else ori_audio
+            )
+            res_map[-12] = self.processor.generate(
+                self.get_ori_whisper(),
+                target_f0,
+                self.get_ori_hubert(),
+                -12,
+                spk_wave_path if spk_wave_path else ori_audio
+            )
+            f0_ori = self.get_ori_f0()
+            f0_audio_shift_0 = self.processor.compute_f0_with_time(res_map[0], self.processor.samoye_config.data.sampling_rate)
+            f0_audio_shift_12 = self.processor.compute_f0_with_time(res_map[-12], self.processor.samoye_config.data.sampling_rate)
+
+            L1_distance_shift_0 = 0
+            L1_distance_shift_12 = 0
+
+            for i in range(min(len(f0_ori), len(f0_audio_shift_0), len(f0_audio_shift_12))):
+                lufs_index = i//100
+                if lufs_index < len(lufs_avail) and lufs_avail[lufs_index]:
+                    f0_ori_value = math.log(f0_ori[i][1])/math.log(2)
+                    f0_audio_shift_0_value = math.log(f0_audio_shift_0[i][1])/math.log(2)
+                    f0_audio_shift_12_value = math.log(f0_audio_shift_12[i][1])/math.log(2)
+                    L1_distance_shift_0 += abs(f0_ori_value - f0_audio_shift_0_value)
+                    L1_distance_shift_12 += abs(f0_ori_value - f0_audio_shift_12_value)
+            
+            if L1_distance_shift_0 > L1_distance_shift_12:
+                f0_delta = -12
+            else:
+                f0_delta = 0
+            logger.info("f0_delta=%d L1_distance_shift_0=%f L1_distance_shift_12=%f", f0_delta, L1_distance_shift_0, L1_distance_shift_12)
+
             for item in output:
-                res = self.processor.generate(
-                    self.get_ori_whisper(),
-                    target_f0,
-                    self.get_ori_hubert(),
-                    item[1],
-                    spk_wave_path if spk_wave_path else ori_audio
-                )
+                current_shift = item[1] + f0_delta
+                if current_shift in res_map:
+                    res = res_map[current_shift]
+                else:
+                    res = self.processor.generate(
+                        self.get_ori_whisper(),
+                        target_f0,
+                        self.get_ori_hubert(),
+                        current_shift,
+                        spk_wave_path if spk_wave_path else ori_audio
+                    )
                 res = loudness_match_ola(res, self.get_audio_ori(), self.sample_rate)
+                if out_f0_image is not None:
+                    out_f0 = self.processor.compute_f0_with_time(res, self.processor.samoye_config.data.sampling_rate)
+                    plt.plot([it[1] for it in out_f0], label="out_"+str(item[1]))
                 soundfile.write(
                     file=item[0],
                     samplerate=self.processor.samoye_config.data.sampling_rate,
                     data=res,
                 )
+            
+            if out_f0_image is not None:
+                plt.legend()
+                plt.xlabel('index')
+                plt.ylabel('value')
+                plt.title('Array Comparison')
+                plt.savefig(out_f0_image)
+                plt.close()
 
     
     def process_simple_samoye(ori_wave_path, spk_wave_path, ref_wave_path, shift=0):
