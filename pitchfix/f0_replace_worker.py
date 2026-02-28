@@ -129,9 +129,15 @@ def worker_main(
                 if task.get("time_shift") in ["seg", "all"]:
                     logger.info(f"do time shift with {task['time_shift']}")
                     pipeline.time_shift(task["time_shift"]=="seg")
+                dtw_status = False
                 if task.get("dtw_match") in ["whisper", "hubert"]:
                     logger.info(f"do vec match with {task['dtw_match']}")
-                    pipeline.do_vec_match(task["dtw_match"])
+                    try:
+                        pipeline.do_vec_match(task["dtw_match"])
+                        dtw_status = True
+                    except Exception as e:
+                        logger.error(f"Error in do_vec_match: {e}")
+                        dtw_status = False
                 if task.get("f0_compare") in ["L1", "mean", "median", "kmeans"]:
                     logger.info(f"compare f0 with {task['f0_compare']}")
                     detection_pitch_shift = pipeline.match_f0(method=task["f0_compare"], available_note_ratio=task.get("available_note_ratio", 0.8))
@@ -158,6 +164,7 @@ def worker_main(
                     "f0_mean": pipeline.f0_mean,
                     "f0_std": pipeline.f0_std,
                     "f0_median": pipeline.f0_median,
+                    "dtw_status": dtw_status
                 })
             else:
                 logger.info("do samoye")
