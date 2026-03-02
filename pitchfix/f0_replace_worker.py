@@ -132,12 +132,17 @@ def worker_main(
                 dtw_status = False
                 if task.get("dtw_match") in ["whisper", "hubert"]:
                     logger.info(f"do vec match with {task['dtw_match']}")
-                    try:
+                    if task.get("force_dtw", False):
                         pipeline.do_vec_match(task["dtw_match"])
                         dtw_status = True
-                    except Exception as e:
-                        logger.error(f"Error in do_vec_match: {e}")
-                        dtw_status = False
+                    else:
+                        try:
+                            pipeline.do_vec_match(task["dtw_match"])
+                            dtw_status = True
+                        except Exception as e:
+                            logger.error(f"Error in do_vec_match: {e}")
+                            traceback.print_exc()
+                            dtw_status = False
                 if task.get("f0_compare") in ["L1", "mean", "median", "kmeans"]:
                     logger.info(f"compare f0 with {task['f0_compare']}")
                     detection_pitch_shift = pipeline.match_f0(method=task["f0_compare"], available_note_ratio=task.get("available_note_ratio", 0.8))

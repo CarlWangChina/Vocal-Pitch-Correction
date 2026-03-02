@@ -68,36 +68,50 @@ def get_dtw(wav_tensor_path, ref_tensor_path, max_shift_sec=10.0, frame_hop_sec=
     ref_tensor = np.load(ref_tensor_path, allow_pickle=True)
     return get_dtw_vec(wav_tensor, ref_tensor, max_shift_sec, frame_hop_sec)
 
-def get_dtw_vec(wav_tensor, ref_tensor, max_shift_sec=10.0, frame_hop_sec=0.02):
-    print("get_dtw:", wav_tensor.shape, ref_tensor.shape)
-    # ppg20毫秒一个采样点
-    max_shift_frames = int(max_shift_sec / frame_hop_sec)
-    if max_shift_sec == 0:
-        dist_mtx = cdist(wav_tensor, ref_tensor, metric="cosine")
-    else:
-        dist_mtx = cdist_cosine_windowed(
-            wav_tensor.astype(np.float32),
-            ref_tensor.astype(np.float32),
-            max_shift_frames
-        )
-    # print(dist_mtx.shape)
-    D, wp = librosa.sequence.dtw(
-        C=dist_mtx,
-        step_sizes_sigma=[(1,1), (2,1), (1,2)]
-    )
-    # plot_dtw(dist_mtx, wp, out_path="dtw.png")
-    # print(wp)
-    wav_time_map = [None for _ in range(len(wav_tensor))]
-    for item in wp:
-        if wav_time_map[item[0]] is None:
-            wav_time_map[item[0]] = int(item[1])
-    # 填补None
-    for i in range(len(wav_time_map)):
-        if wav_time_map[i] is None:
-            if i == 0:
-                wav_time_map[i] = 0
-            else:
-                wav_time_map[i] = wav_time_map[i-1]
+def get_dtw_vec(wav_tensor,
+                ref_tensor,
+                max_shift_sec=10.0,
+                frame_hop_sec=0.02):
 
-    # print(wav_time_map)
-    return wav_time_map
+    max_shift_frames = int(max_shift_sec / frame_hop_sec)
+
+    N = len(wav_tensor)
+    M = len(ref_tensor)
+
+    # 保证终点在band内
+    max_shift_frames = max(max_shift_frames, abs(N - M))
+
+    try:
+        D, wp = librosa.sequence.dtw(
+            X=wav_tensor.T,
+            Y=ref_tensor.T,
+            metric="cosine",
+            band_rad=max_shift_frames
+        )
+    except Exception:
+        # fallback
+        D, wp = librosa.sequence.dtw(
+            X=wav_tensor.T,
+            Y=ref_tensor.T,
+            metric="cosine"
+        )
+
+    # -------- 关键：恢复旧格式 --------
+    wav_time_map = np.full(N, -1, dtype=np.int32)
+
+    # wp 是从终点往回的，需要翻转
+    wp = wp[::-1]
+
+    for i, j in wp:
+        if wav_time_map[i] == -1:
+            wav_time_map[i] = j
+
+    # 填补空洞（前向填充）
+    last = 0
+    for i in range(N):
+        if wav_time_map[i] == -1:
+            wav_time_map[i] = last
+        else:
+            last = wav_time_map[i]
+
+    return wav_time_map.tolist()
