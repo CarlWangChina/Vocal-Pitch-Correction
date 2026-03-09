@@ -70,7 +70,7 @@ def get_dtw(wav_tensor_path, ref_tensor_path, max_shift_sec=10.0, frame_hop_sec=
 
 def get_dtw_vec(wav_tensor,
                 ref_tensor,
-                max_shift_sec=10.0,
+                max_shift_sec=3,
                 frame_hop_sec=0.02):
 
     max_shift_frames = int(max_shift_sec / frame_hop_sec)
@@ -81,20 +81,12 @@ def get_dtw_vec(wav_tensor,
     # 保证终点在band内
     max_shift_frames = max(max_shift_frames, abs(N - M))
 
-    try:
-        D, wp = librosa.sequence.dtw(
-            X=wav_tensor.T,
-            Y=ref_tensor.T,
-            metric="cosine",
-            band_rad=max_shift_frames
-        )
-    except Exception:
-        # fallback
-        D, wp = librosa.sequence.dtw(
-            X=wav_tensor.T,
-            Y=ref_tensor.T,
-            metric="cosine"
-        )
+    D, wp = librosa.sequence.dtw(
+        X=wav_tensor.T,
+        Y=ref_tensor.T,
+        metric="cosine",
+        band_rad=max_shift_frames
+    )
 
     # -------- 关键：恢复旧格式 --------
     wav_time_map = np.full(N, -1, dtype=np.int32)

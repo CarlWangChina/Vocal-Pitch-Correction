@@ -786,6 +786,51 @@ class Pipeline:
 
     # 在时间上执行向量匹配(只影响f0)
     def do_vec_match(self, use_vector="hubert"): #可选用hubert还是whisper
+        pass
+
+    def seg_vec_match(self, begin:float, end:float, use_vector="hubert"): #可选用hubert还是whisper
+        if use_vector == "hubert":
+            frame_hop_sec=0.02
+            vec_ori = self.get_ori_hubert()
+            vec_ref = self.get_ref_hubert()
+            begin_index = round(begin/frame_hop_sec)
+            end_index = round(end/frame_hop_sec)
+        elif use_vector == "whisper":
+            frame_hop_sec=0.02
+            vec_ori = self.get_ori_whisper()
+            vec_ref = self.get_ref_whisper()
+            begin_index = round(begin/frame_hop_sec)
+            end_index = round(end/frame_hop_sec)
+
+        vec_ori = vec_ori[begin_index:end_index]
+        vec_ref = vec_ref[begin_index:end_index]
+        f0_map = get_dtw_vec(vec_ori, vec_ref)
+        
+        ref_f0 = self.get_ref_f0()
+        
+        tmp_f0 = [(item[0], item[1]) for item in ref_f0]
+
+        for i in range(len(f0_map)):
+            global_i = begin_index * 2 + i  # 映射回全局 f0 index
+
+            if global_i >= len(tmp_f0):
+                break
+
+            mapping_value = f0_map[i] + begin_index * 2
+
+            if 0 <= mapping_value < len(ref_f0):
+                tmp_f0[global_i] = (
+                    tmp_f0[global_i][0],
+                    ref_f0[mapping_value][1]
+                )
+
+        logger.info(
+            "seg_vec_match update: %.2f - %.2f sec", begin, end
+        )
+
+        self.f0_ref = tmp_f0
+
+    def full_vec_match(self, use_vector="hubert"): #可选用hubert还是whisper
         logger.info("do vec_match:use_vector=%s", use_vector)
         if use_vector == "hubert":
             f0_map = get_dtw_vec(self.get_ori_hubert(), self.get_ref_hubert())

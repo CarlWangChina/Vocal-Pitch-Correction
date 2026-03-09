@@ -9,11 +9,11 @@ payload = {
     "out_wave_path": ["test.mp3", "test_0.mp3"], # 允许使用数组，但是shift必须也是数组，并且长度要和out_wave_path一致
     "shift": [-12, 0], 
     "samoye_only": False,#为True时，直接执行samoye，后面的参数全部失效
-    "f0_compare": "L1", #可选L1、mean、median、kmeans，为None时不进行f0对齐
-    "available_note_ratio": 0.8, #使用多少比例的音符进行f0对齐
-    "time_shift": "seg",  #all或者seg，seg模式下，会沿长停顿把音频切开进行分段处理，all模式下直接整体处理
-    "spk_wave_path": None, #选择另一个音色重建samoye
-    "dtw_match": "whisper", #可选whisper、hubert，为None时不进行dtw对齐
+    "f0_compare": "L1", #可选L1、mean、median、kmeans，为其他时不进行f0对齐
+    # "available_note_ratio": 0.8, #使用多少比例的音符进行f0对齐
+    # "time_shift": "seg",  #all或者seg，seg模式下，会沿长停顿把音频切开进行分段处理，all模式下直接整体处理，为其他时不进行时间对齐
+    # "spk_wave_path": None, #选择另一个音色重建samoye
+    # "dtw_match": "whisper", #可选whisper、hubert，为其他时不进行dtw对齐
 }
 
 print("Sending request...")

@@ -16,7 +16,7 @@ def process_worker(args):
         process_song_all_tonal(song_id, processor)
 
 def process_song_all_tonal(song_id, processor):
-    audio_path = f"/data/nfs/separate/vocal/{song_id}-干声.mp3";
+    audio_path = f"/data/nfs/separate/vocal/{song_id}-干声.mp3"
 
     audio = None
     sr = None

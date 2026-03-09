@@ -133,11 +133,11 @@ def worker_main(
                 if task.get("dtw_match") in ["whisper", "hubert"]:
                     logger.info(f"do vec match with {task['dtw_match']}")
                     if task.get("force_dtw", False):
-                        pipeline.do_vec_match(task["dtw_match"])
+                        pipeline.full_vec_match(task["dtw_match"])
                         dtw_status = True
                     else:
                         try:
-                            pipeline.do_vec_match(task["dtw_match"])
+                            pipeline.full_vec_match(task["dtw_match"])
                             dtw_status = True
                         except Exception as e:
                             logger.error(f"Error in do_vec_match: {e}")
