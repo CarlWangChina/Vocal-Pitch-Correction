@@ -246,6 +246,10 @@ class Pipeline:
         self.whisper_ori = None
         self.hubert_ref = None
         self.hubert_ori = None
+        self.mix_feature_ref = None
+        self.mix_feature_ori = None
+        self.contacted_vec_ref = None
+        self.contacted_vec_ori = None
         self.lufs_available = None
         self.processor = processor
         self.sample_rate = processor.samoye_config.data.sampling_rate
@@ -467,6 +471,30 @@ class Pipeline:
             ori_wave = self.get_audio_ori()
             self.hubert_ori = self.processor.compute_hubert(ori_wave, self.sample_rate)
         return self.hubert_ori
+
+    def get_ref_mix_vec(self):
+        if self.mix_feature_ref is None:
+            logger.info("compute ref mix feature")
+            self.mix_feature_ref = self.get_mix_time_feature(self.get_ref_whisper(), self.get_ref_hubert())
+        return self.mix_feature_ref
+
+    def get_ori_mix_vec(self):
+        if self.mix_feature_ori is None:
+            logger.info("compute ori mix feature")
+            self.mix_feature_ori = self.get_mix_time_feature(self.get_ori_whisper(), self.get_ori_hubert())
+        return self.mix_feature_ori
+
+    def get_ori_contact_vec(self):
+        if self.contacted_vec_ori is None:
+            logger.info("compute ori contacted vec")
+            self.contacted_vec_ori = np.concat([self.get_ori_whisper(), self.get_ori_hubert()], axis=1)
+        return self.contacted_vec_ori
+    
+    def get_ref_contact_vec(self):
+        if self.contacted_vec_ref is None:
+            logger.info("compute ref contacted vec")
+            self.contacted_vec_ref = np.concat([self.get_ref_whisper(), self.get_ref_hubert()], axis=1)
+        return self.contacted_vec_ref
 
     # 执行音频片段复制
     @staticmethod
@@ -783,10 +811,35 @@ class Pipeline:
         self.f0_ori = None
         self.whisper_ori = None
         self.hubert_ori = None
+    
+    def do_vec_match_with_sentences(self, sentences: list, use_vector="hubert"):
+        sentences_sec = []
+        for sentence in sentences:
+            if isinstance(sentence, list) or isinstance(sentence, tuple):
+                begin_sec = sentence[0]
+                end_sec = sentence[1]
+                if isinstance(begin_sec, (int, float)) and isinstance(end_sec, (int, float)):
+                    sentences_sec.append([begin_sec, end_sec])
+        
+        result = []
 
-    # 在时间上执行向量匹配(只影响f0)
-    def do_vec_match(self, use_vector="hubert"): #可选用hubert还是whisper
-        pass
+        #扩展边界
+        for i in range(len(sentences_sec)-1):
+            current_end = sentences_sec[i][1]
+            next_begin = sentences_sec[i+1][0]
+            gap = next_begin - current_end
+            if gap < 1.0: #如果间隔小于1秒，就扩展边界到两者中点
+                mid_point = (current_end + next_begin) / 2
+                sentences_sec[i][1] = mid_point
+                sentences_sec[i+1][0] = mid_point
+            else:
+                sentences_sec[i][1] += 0.5
+                sentences_sec[i+1][0] -= 0.5
+
+        #开始匹配
+        for sentence in sentences_sec:
+            result.append(self.seg_vec_match(sentence[0], sentence[1], use_vector=use_vector))
+        return result
 
     def seg_vec_match(self, begin: float, end: float, use_vector="hubert"):
         # 选择特征
@@ -802,23 +855,41 @@ class Pipeline:
 
         elif use_vector == "mix":
             frame_hop_sec = 0.02
-            vec_ori = self.get_mix_time_feature(
-                self.get_ori_whisper(),
-                self.get_ori_hubert()
-            )
-            vec_ref = self.get_mix_time_feature(
-                self.get_ref_whisper(),
-                self.get_ref_hubert()
-            )
+            vec_ori = self.get_ori_mix_vec()
+            vec_ref = self.get_ref_mix_vec()
+        
+        elif use_vector == "contact":
+            frame_hop_sec = 0.02
+            vec_ori = self.get_ori_contact_vec()
+            vec_ref = self.get_ref_contact_vec()
 
         else:
             raise ValueError("unknown vector type")
 
+        if begin_index < 0:
+            logger.warning("seg_vec_match: begin_index < 0, reset to 0")
+            begin_index = 0
+        if end_index < 0:
+            logger.warning("seg_vec_match: end_index < 0")
+            return
+        
         begin_index = round(begin / frame_hop_sec)
         end_index = round(end / frame_hop_sec)
 
         vec_ori = vec_ori[begin_index:end_index]
         vec_ref = vec_ref[begin_index:end_index]
+
+        ori_seg_len = len(vec_ori)
+        ref_seg_len = len(vec_ref)
+
+        if ori_seg_len == 0 or ref_seg_len == 0:
+            logger.warning("seg_vec_match: empty segment")
+            return
+        if ori_seg_len != ref_seg_len:
+            min_len = min(ori_seg_len, ref_seg_len)
+            logger.warning("seg_vec_match: segment length mismatch, ori_seg_len=%d, ref_seg_len=%d, use min_len=%d", ori_seg_len, ref_seg_len, min_len)
+            vec_ori = vec_ori[:min_len]
+            vec_ref = vec_ref[:min_len]
 
         # DTW 映射
         f0_map = get_dtw_vec(vec_ori, vec_ref)
@@ -855,9 +926,7 @@ class Pipeline:
 
             ref_f0[global_i] = (t, new_f0)
 
-        logger.info(
-            "seg_vec_match update: %.2f - %.2f sec", begin, end
-        )
+        return {"begin": begin, "end": end, "process_size": min(ori_seg_len, ref_seg_len) * frame_hop_sec}
 
     def full_vec_match(self, use_vector="hubert"): #可选用hubert还是whisper
         logger.info("do vec_match:use_vector=%s", use_vector)
@@ -867,8 +936,13 @@ class Pipeline:
             f0_map = get_dtw_vec(self.get_ori_whisper(), self.get_ref_whisper())
         elif use_vector == "mix":
             f0_map = get_dtw_vec(
-                self.get_mix_time_feature(self.get_ori_whisper(), self.get_ori_hubert()),
-                self.get_mix_time_feature(self.get_ref_whisper(), self.get_ref_hubert())
+                self.get_ori_mix_vec(),
+                self.get_ref_mix_vec()
+            )
+        elif use_vector == "contact":
+            f0_map = get_dtw_vec(
+                self.get_ori_contact_vec(),
+                self.get_ref_contact_vec()
             )
         f0_map = dtw_upsample(f0_map)
         ref_f0 = self.get_ref_f0()
@@ -884,8 +958,11 @@ class Pipeline:
 
     @torch.inference_mode
     def get_mix_time_feature(self, whisper:np.ndarray, hubert:np.ndarray):
-        x = self.processor.samoye_model.enc_p.pre(torch.from_numpy(whisper, device=self.processor.device).float())
-        x += self.processor.samoye_model.enc_p.hub(torch.from_numpy(hubert, device=self.processor.device).float())
+        x = self.processor.samoye_model.enc_p.pre(
+            torch.transpose(torch.from_numpy(whisper).float().to(self.processor.device).unsqueeze(0), 1, -1))
+        x += self.processor.samoye_model.enc_p.hub(
+            torch.transpose(torch.from_numpy(hubert).float().to(self.processor.device).unsqueeze(0), 1, -1))
+        x = x.squeeze(0).transpose(0, 1)
         return x.cpu().detach().numpy()
 
     def render(self, output_path, spk_wave_path=None ,shift=0, out_f0_image=None):
@@ -1013,7 +1090,7 @@ def render(
     if time_shift is not None:
         pipeline.time_shift(time_shift=="seg")
     if dtw_match is not None:
-        pipeline.do_vec_match(dtw_match)
+        pipeline.full_vec_match(dtw_match)
     if f0_compare is not None:
         detection_pitch_shift = pipeline.match_f0(method=f0_compare, available_note_ratio=available_note_ratio)
         logger.info("detected pitch_shift=%s", detection_pitch_shift)

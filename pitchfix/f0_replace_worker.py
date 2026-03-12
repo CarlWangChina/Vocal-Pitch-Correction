@@ -130,19 +130,35 @@ def worker_main(
                     logger.info(f"do time shift with {task['time_shift']}")
                     pipeline.time_shift(task["time_shift"]=="seg")
                 dtw_status = False
-                if task.get("dtw_match") in ["whisper", "hubert"]:
-                    logger.info(f"do vec match with {task['dtw_match']}")
-                    if task.get("force_dtw", False):
-                        pipeline.full_vec_match(task["dtw_match"])
-                        dtw_status = True
+                dtw_results = None
+                if task.get("dtw_match") in ["whisper", "hubert", "mix", "contact"]:
+                    sentences = task.get("sentences")
+                    if isinstance(sentences, list):
+                        logger.info(f"do vec match with {task['dtw_match']} and sentences: {len(sentences)}")
+                        if task.get("force_dtw", False):
+                            dtw_results = pipeline.do_vec_match_with_sentences(sentences, use_vector=task["dtw_match"])
+                            dtw_status = True
+                        else:
+                            try:
+                                dtw_results = pipeline.do_vec_match_with_sentences(sentences, use_vector=task["dtw_match"])
+                                dtw_status = True
+                            except Exception as e:
+                                logger.error(f"Error in do_vec_match: {e}")
+                                traceback.print_exc()
+                                dtw_status = False
                     else:
-                        try:
+                        logger.info(f"do vec match with {task['dtw_match']}")
+                        if task.get("force_dtw", False):
                             pipeline.full_vec_match(task["dtw_match"])
                             dtw_status = True
-                        except Exception as e:
-                            logger.error(f"Error in do_vec_match: {e}")
-                            traceback.print_exc()
-                            dtw_status = False
+                        else:
+                            try:
+                                pipeline.full_vec_match(task["dtw_match"])
+                                dtw_status = True
+                            except Exception as e:
+                                logger.error(f"Error in do_vec_match: {e}")
+                                traceback.print_exc()
+                                dtw_status = False
                 if task.get("f0_compare") in ["L1", "mean", "median", "kmeans"]:
                     logger.info(f"compare f0 with {task['f0_compare']}")
                     detection_pitch_shift = pipeline.match_f0(method=task["f0_compare"], available_note_ratio=task.get("available_note_ratio", 0.8))
@@ -169,7 +185,8 @@ def worker_main(
                     "f0_mean": pipeline.f0_mean,
                     "f0_std": pipeline.f0_std,
                     "f0_median": pipeline.f0_median,
-                    "dtw_status": dtw_status
+                    "dtw_status": dtw_status,
+                    "dtw_results": dtw_results
                 })
             else:
                 logger.info("do samoye")
