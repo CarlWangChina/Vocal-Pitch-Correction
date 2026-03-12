@@ -788,47 +788,76 @@ class Pipeline:
     def do_vec_match(self, use_vector="hubert"): #可选用hubert还是whisper
         pass
 
-    def seg_vec_match(self, begin:float, end:float, use_vector="hubert"): #可选用hubert还是whisper
+    def seg_vec_match(self, begin: float, end: float, use_vector="hubert"):
+        # 选择特征
         if use_vector == "hubert":
-            frame_hop_sec=0.02
+            frame_hop_sec = 0.02
             vec_ori = self.get_ori_hubert()
             vec_ref = self.get_ref_hubert()
-            begin_index = round(begin/frame_hop_sec)
-            end_index = round(end/frame_hop_sec)
+
         elif use_vector == "whisper":
-            frame_hop_sec=0.02
+            frame_hop_sec = 0.02
             vec_ori = self.get_ori_whisper()
             vec_ref = self.get_ref_whisper()
-            begin_index = round(begin/frame_hop_sec)
-            end_index = round(end/frame_hop_sec)
+
+        elif use_vector == "mix":
+            frame_hop_sec = 0.02
+            vec_ori = self.get_mix_time_feature(
+                self.get_ori_whisper(),
+                self.get_ori_hubert()
+            )
+            vec_ref = self.get_mix_time_feature(
+                self.get_ref_whisper(),
+                self.get_ref_hubert()
+            )
+
+        else:
+            raise ValueError("unknown vector type")
+
+        begin_index = round(begin / frame_hop_sec)
+        end_index = round(end / frame_hop_sec)
 
         vec_ori = vec_ori[begin_index:end_index]
         vec_ref = vec_ref[begin_index:end_index]
+
+        # DTW 映射
         f0_map = get_dtw_vec(vec_ori, vec_ref)
-        
+
         ref_f0 = self.get_ref_f0()
-        
-        tmp_f0 = [(item[0], item[1]) for item in ref_f0]
 
-        for i in range(len(f0_map)):
-            global_i = begin_index * 2 + i  # 映射回全局 f0 index
+        base = begin_index * 2
+        seg_len = len(f0_map)
 
-            if global_i >= len(tmp_f0):
-                break
+        # -------- step1: 缓存 source f0 --------
+        src_f0 = [None] * seg_len
 
-            mapping_value = f0_map[i] + begin_index * 2
+        for i in range(seg_len):
+
+            mapping_value = f0_map[i] + base
 
             if 0 <= mapping_value < len(ref_f0):
-                tmp_f0[global_i] = (
-                    tmp_f0[global_i][0],
-                    ref_f0[mapping_value][1]
-                )
+                src_f0[i] = ref_f0[mapping_value][1]
+
+        # -------- step2: 原地写回 --------
+        for i in range(seg_len):
+
+            global_i = base + i
+
+            if global_i >= len(ref_f0):
+                break
+
+            new_f0 = src_f0[i]
+
+            if new_f0 is None:
+                continue
+
+            t, _ = ref_f0[global_i]
+
+            ref_f0[global_i] = (t, new_f0)
 
         logger.info(
             "seg_vec_match update: %.2f - %.2f sec", begin, end
         )
-
-        self.f0_ref = tmp_f0
 
     def full_vec_match(self, use_vector="hubert"): #可选用hubert还是whisper
         logger.info("do vec_match:use_vector=%s", use_vector)
@@ -836,6 +865,11 @@ class Pipeline:
             f0_map = get_dtw_vec(self.get_ori_hubert(), self.get_ref_hubert())
         elif use_vector == "whisper":
             f0_map = get_dtw_vec(self.get_ori_whisper(), self.get_ref_whisper())
+        elif use_vector == "mix":
+            f0_map = get_dtw_vec(
+                self.get_mix_time_feature(self.get_ori_whisper(), self.get_ori_hubert()),
+                self.get_mix_time_feature(self.get_ref_whisper(), self.get_ref_hubert())
+            )
         f0_map = dtw_upsample(f0_map)
         ref_f0 = self.get_ref_f0()
         tmp_f0 = [(item[0], item[1]) for item in ref_f0]
@@ -848,6 +882,11 @@ class Pipeline:
         logger.info("f0_ref update")
         self.f0_ref = tmp_f0 # f0_ref是真正参与计算的f0
 
+    @torch.inference_mode
+    def get_mix_time_feature(self, whisper:np.ndarray, hubert:np.ndarray):
+        x = self.processor.samoye_model.enc_p.pre(torch.from_numpy(whisper, device=self.processor.device).float())
+        x += self.processor.samoye_model.enc_p.hub(torch.from_numpy(hubert, device=self.processor.device).float())
+        return x.cpu().detach().numpy()
 
     def render(self, output_path, spk_wave_path=None ,shift=0, out_f0_image=None):
         assert isinstance(output_path, str)

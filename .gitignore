@@ -14,3 +14,4 @@ ckpts/
 *.mp3
 *.png
 *.out
+models/*
