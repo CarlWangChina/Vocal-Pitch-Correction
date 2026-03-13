@@ -871,7 +871,7 @@ class Pipeline:
         self.whisper_ori = None
         self.hubert_ori = None
     
-    def do_vec_match_with_sentences(self, sentences: list, use_vector="hubert"):
+    def do_vec_match_with_sentences(self, sentences: list, use_vector="hubert", max_do_f0_math_avg_cost=1):
         sentences_sec = []
         for sentence in sentences:
             if isinstance(sentence, list) or isinstance(sentence, tuple):
@@ -897,10 +897,14 @@ class Pipeline:
 
         #开始匹配
         for sentence in sentences_sec:
-            result.append(self.seg_vec_match(sentence[0], sentence[1], use_vector=use_vector))
+            result.append(self.seg_vec_match(
+                sentence[0],
+                sentence[1],
+                use_vector=use_vector,
+                max_do_f0_math_avg_cost=max_do_f0_math_avg_cost))
         return result
 
-    def seg_vec_match(self, begin: float, end: float, use_vector="hubert"):
+    def seg_vec_match(self, begin: float, end: float, use_vector="hubert", max_do_f0_math_avg_cost=1):
         # 选择特征
         if use_vector == "hubert":
             frame_hop_sec = 0.02
@@ -953,6 +957,9 @@ class Pipeline:
         # DTW 映射
         f0_map, avg_cost = get_dtw_vec(vec_ori, vec_ref, return_avg_cost=True)
 
+        if avg_cost > max_do_f0_math_avg_cost:
+            return {"begin": begin, "end": end, "process_size": 0, "avg_cost": avg_cost, "status": "skip due to high avg_cost"}
+
         ref_f0 = self.get_ref_f0()
 
         base = begin_index * 2
@@ -985,7 +992,7 @@ class Pipeline:
 
             ref_f0[global_i] = (t, new_f0)
 
-        return {"begin": begin, "end": end, "process_size": min(ori_seg_len, ref_seg_len) * frame_hop_sec, "avg_cost": avg_cost}
+        return {"begin": begin, "end": end, "process_size": min(ori_seg_len, ref_seg_len) * frame_hop_sec, "avg_cost": avg_cost, "status": "success"}
 
     def full_vec_match(self, use_vector="hubert"): #可选用hubert还是whisper
         logger.info("do vec_match:use_vector=%s", use_vector)
@@ -1154,22 +1161,37 @@ class Pipeline:
 
         return result
 
-    def render(self, output_path, spk_wave_path=None ,shift=0, out_f0_image=None, sentenses=None):
+    def render(
+            self,
+            output_path, 
+            spk_wave_path=None ,
+            shift=0, 
+            out_f0_image=None, 
+            sentenses=None,
+            max_do_render_avg_cost=1):
         assert isinstance(output_path, str)
         assert isinstance(shift, int)
         logger.info("rendering:output_path=%s", output_path)
-        return self.render_multi_shift([(output_path, shift)], spk_wave_path, out_f0_image, sentenses)
+        return self.render_multi_shift([(output_path, shift)], spk_wave_path, out_f0_image, sentenses, max_do_render_avg_cost)
     
     def render_multi_shift(self, output:list[tuple[str, int]], 
                            spk_wave_path=None, 
                            out_f0_image=None,
-                           sentenses=None # 只处理这些句子，格式同do_vec_match_with_sentences的返回值
-                           ):
+                           sentenses=None, # 只处理这些句子，格式同do_vec_match_with_sentences的返回值
+                           max_do_render_avg_cost=1):
         result = {}
         if sentenses is not None:
-            sentenses_index = [{"begin": item["begin"]*self.sample_rate, "end": item["end"]*self.sample_rate} for item in sentenses]
+            # sentenses_index = [{"begin": item["begin"]*self.sample_rate, "end": item["end"]*self.sample_rate} for item in sentenses if item["avg_cost"] <= max_do_render_avg_cost]
+            sentenses_index = []
+            sentenses_skiped = []
+            for item in sentenses:
+                if item["avg_cost"] <= max_do_render_avg_cost:
+                    sentenses_index.append({"begin": item["begin"]*self.sample_rate, "end": item["end"]*self.sample_rate})
+                else:
+                    sentenses_skiped.append(item)
             complement_segments = self.complement_segments(sentenses_index, self.get_audio_ori().shape[0])
             result["keep_ori"] = [{"begin": item["begin"]/self.sample_rate, "end": item["end"]/self.sample_rate} for item in complement_segments]
+            result["sentenses_skiped"] = sentenses_skiped
         with self.get_audio_ori_path() as ori_audio:
             target_f0 = self.get_ref_f0()
             f0_tmp = [item[1] for item in target_f0]
