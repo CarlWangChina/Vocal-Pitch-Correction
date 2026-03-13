@@ -222,17 +222,76 @@ class Processor:
             pit = pit * shift
         pit = torch.FloatTensor(pit)
 
-        out_audio = samoye.svc_inference.svc_infer(
-            self.samoye_model, 
-            self.samoye_retrieval, 
-            spk_wav_path,
-            pit,
-            ppg,
-            vec,
-            self.samoye_config, 
-            self.device)
+        # out_audio = samoye.svc_inference.svc_infer(
+        #     self.samoye_model, 
+        #     self.samoye_retrieval, 
+        #     spk_wav_path,
+        #     pit,
+        #     ppg,
+        #     vec,
+        #     self.samoye_config, 
+        #     self.device)
+        out_audio = self.svc_infer(spk_wav_path, pit, ppg, vec)
         return out_audio
+    
+    def svc_infer(self, spk_wav_path, pit, ppg, vec):
+        len_pit = pit.size()[0]
+        len_vec = vec.size()[0]
+        len_ppg = ppg.size()[0]
+        len_min = min(len_pit, len_vec)
+        len_min = min(len_min, len_ppg)
+        pit = pit[:len_min]
+        vec = vec[:len_min, :]
+        ppg = ppg[:len_min, :]
 
+        with torch.no_grad():
+            source = pit.unsqueeze(0).to(self.device)
+            source = self.samoye_model.pitch2source(source)
+            pitwav = self.samoye_model.source2wav(source)
+            # write("svc_out_pit.wav", hp.data.sampling_rate, pitwav)
+
+            hop_size = self.samoye_config.data.hop_length
+            all_frame = len_min
+            hop_frame = 10
+            out_chunk = 2500  # 25 S
+            out_index = 0
+            out_audio = []
+
+            while out_index < all_frame:
+
+                if out_index == 0:  # start frame
+                    cut_s = 0
+                    cut_s_out = 0
+                else:
+                    cut_s = out_index - hop_frame
+                    cut_s_out = hop_frame * hop_size
+
+                if out_index + out_chunk + hop_frame > all_frame:  # end frame
+                    cut_e = all_frame
+                    cut_e_out = -1
+                else:
+                    cut_e = out_index + out_chunk + hop_frame
+                    cut_e_out = -1 * hop_frame * hop_size
+
+                sub_ppg = self.samoye_retrieval.retriv_whisper(ppg[cut_s:cut_e, :])
+                sub_vec = self.samoye_retrieval.retriv_hubert(vec[cut_s:cut_e, :])
+                sub_ppg = sub_ppg.unsqueeze(0).to(self.device)
+                sub_vec = sub_vec.unsqueeze(0).to(self.device)
+                sub_pit = pit[cut_s:cut_e].unsqueeze(0).to(self.device)
+                sub_len = torch.LongTensor([cut_e - cut_s]).to(self.device)
+                sub_har = source[:, :, cut_s * hop_size : cut_e * hop_size].to(self.device)
+                sub_out = self.samoye_model.inference(
+                    sub_ppg, sub_vec, sub_pit, spk_wav_path, sub_len, sub_har
+                )
+                sub_out = sub_out[0, 0].data.cpu().detach().numpy()
+
+                sub_out = sub_out[cut_s_out:cut_e_out]
+                out_audio.extend(sub_out)
+                out_index = out_index + out_chunk
+
+            out_audio = np.asarray(out_audio)
+        return out_audio
+    
 class Pipeline:
     def __init__(self, ref_wave_path, ori_wave_path, processor:Processor):
         logger.info("create F0ReplacePipeline: ref_wave_path=%s, ori_wave_path=%s", ref_wave_path, ori_wave_path)
@@ -866,6 +925,9 @@ class Pipeline:
         else:
             raise ValueError("unknown vector type")
 
+        begin_index = round(begin / frame_hop_sec)
+        end_index = round(end / frame_hop_sec)
+
         if begin_index < 0:
             logger.warning("seg_vec_match: begin_index < 0, reset to 0")
             begin_index = 0
@@ -873,9 +935,6 @@ class Pipeline:
             logger.warning("seg_vec_match: end_index < 0")
             return
         
-        begin_index = round(begin / frame_hop_sec)
-        end_index = round(end / frame_hop_sec)
-
         vec_ori = vec_ori[begin_index:end_index]
         vec_ref = vec_ref[begin_index:end_index]
 
@@ -892,7 +951,7 @@ class Pipeline:
             vec_ref = vec_ref[:min_len]
 
         # DTW 映射
-        f0_map = get_dtw_vec(vec_ori, vec_ref)
+        f0_map, avg_cost = get_dtw_vec(vec_ori, vec_ref, return_avg_cost=True)
 
         ref_f0 = self.get_ref_f0()
 
@@ -926,7 +985,7 @@ class Pipeline:
 
             ref_f0[global_i] = (t, new_f0)
 
-        return {"begin": begin, "end": end, "process_size": min(ori_seg_len, ref_seg_len) * frame_hop_sec}
+        return {"begin": begin, "end": end, "process_size": min(ori_seg_len, ref_seg_len) * frame_hop_sec, "avg_cost": avg_cost}
 
     def full_vec_match(self, use_vector="hubert"): #可选用hubert还是whisper
         logger.info("do vec_match:use_vector=%s", use_vector)
@@ -965,13 +1024,152 @@ class Pipeline:
         x = x.squeeze(0).transpose(0, 1)
         return x.cpu().detach().numpy()
 
-    def render(self, output_path, spk_wave_path=None ,shift=0, out_f0_image=None):
+    @staticmethod
+    def _find_zero_crossing(x: np.ndarray, idx: int, direction: int, max_search: int):
+        """
+        在 idx 附近寻找零交叉
+        direction:
+            1  向右
+        -1  向左
+        """
+        n = len(x)
+        i = idx
+
+        for _ in range(max_search):
+            j = i + direction
+            if j <= 0 or j >= n:
+                break
+
+            if x[i] * x[j] <= 0:
+                return j
+
+            i = j
+
+        return idx
+
+    @staticmethod
+    def copy_segment_inplace(
+        src: np.ndarray,
+        dst: np.ndarray,
+        sr: int,
+        begin: float,
+        end: float,
+        max_search: int = 2048,
+    ):
+        """
+        将 src 的一段复制到 dst，对 dst 原地修改
+
+        返回:
+            new_begin_sec
+            new_end_sec
+        """
+
+        n_src = len(src)
+        n_dst = len(dst)
+
+        b = int(begin)
+        e = int(end)
+
+        b = max(1, min(b, n_src - 2))
+        e = max(1, min(e, n_src - 2))
+
+        # ---------- 源音频零交叉 ----------
+        b_new = Pipeline._find_zero_crossing(src, b, -1, max_search)
+        e_new = Pipeline._find_zero_crossing(src, e, 1, max_search)
+
+        seg_len = e_new - b_new
+
+        if seg_len <= 0:
+            return begin, end
+
+        # ---------- dst 边界检查 ----------
+        if e_new > n_dst:
+            seg_len = n_dst - b_new
+            e_new = b_new + seg_len
+
+        # ---------- 起点 click 处理 ----------
+        zb = Pipeline._find_zero_crossing(dst, b_new, 1, max_search)
+        if zb > b_new:
+            dst[b_new:zb] = 0.0
+
+        # ---------- 终点 click 处理 ----------
+        ze = Pipeline._find_zero_crossing(dst, e_new, 1, max_search)
+        if ze > e_new:
+            dst[e_new:ze] = 0.0
+
+        # ---------- 覆盖复制 ----------
+        dst[b_new:e_new] = src[b_new:e_new]
+
+        return b_new / sr, e_new / sr
+
+    @staticmethod
+    def complement_segments(segments, t):
+        """
+        计算 [0, t] 与给定区间集合的补集
+        
+        segments: [{"begin": float, "end": float}, ...]
+        t: float
+        
+        return: [{"begin": float, "end": float}, ...]
+        """
+
+        # 1. 裁剪到 [0, t]
+        clipped = []
+        for seg in segments:
+            b = max(0, seg["begin"])
+            e = min(t, seg["end"])
+            if e > b:
+                clipped.append((b, e))
+
+        if not clipped:
+            return [{"begin": 0, "end": t}] if t > 0 else []
+
+        # 2. 按 begin 排序
+        clipped.sort()
+
+        # 3. 合并重叠区间
+        merged = []
+        cur_b, cur_e = clipped[0]
+
+        for b, e in clipped[1:]:
+            if b <= cur_e:
+                cur_e = max(cur_e, e)
+            else:
+                merged.append((cur_b, cur_e))
+                cur_b, cur_e = b, e
+
+        merged.append((cur_b, cur_e))
+
+        # 4. 求补集
+        result = []
+        prev = 0
+
+        for b, e in merged:
+            if b > prev:
+                result.append({"begin": prev, "end": b})
+            prev = e
+
+        if prev < t:
+            result.append({"begin": prev, "end": t})
+
+        return result
+
+    def render(self, output_path, spk_wave_path=None ,shift=0, out_f0_image=None, sentenses=None):
         assert isinstance(output_path, str)
         assert isinstance(shift, int)
         logger.info("rendering:output_path=%s", output_path)
-        self.render_multi_shift([(output_path, shift)], spk_wave_path, out_f0_image)
+        return self.render_multi_shift([(output_path, shift)], spk_wave_path, out_f0_image, sentenses)
     
-    def render_multi_shift(self, output:list[tuple[str, int]], spk_wave_path=None, out_f0_image=None):
+    def render_multi_shift(self, output:list[tuple[str, int]], 
+                           spk_wave_path=None, 
+                           out_f0_image=None,
+                           sentenses=None # 只处理这些句子，格式同do_vec_match_with_sentences的返回值
+                           ):
+        result = {}
+        if sentenses is not None:
+            sentenses_index = [{"begin": item["begin"]*self.sample_rate, "end": item["end"]*self.sample_rate} for item in sentenses]
+            complement_segments = self.complement_segments(sentenses_index, self.get_audio_ori().shape[0])
+            result["keep_ori"] = [{"begin": item["begin"]/self.sample_rate, "end": item["end"]/self.sample_rate} for item in complement_segments]
         with self.get_audio_ori_path() as ori_audio:
             target_f0 = self.get_ref_f0()
             f0_tmp = [item[1] for item in target_f0]
@@ -1030,7 +1228,11 @@ class Pipeline:
                 f0_delta = 0
             logger.info("f0_delta=%d L1_distance_shift_0=%f L1_distance_shift_12=%f", f0_delta, L1_distance_shift_0, L1_distance_shift_12)
 
+            render_out_status = []
             for item in output:
+                render_out_status_current = {}
+                if sentenses is not None:
+                    render_out_status_current["override_segments"] = []
                 current_shift = item[1] + f0_delta
                 if current_shift in res_map:
                     res = res_map[current_shift]
@@ -1042,6 +1244,11 @@ class Pipeline:
                         current_shift,
                         spk_wave_path if spk_wave_path else ori_audio
                     )
+                if sentenses is not None:
+                    data = self.get_audio_ori()
+                    for seg in complement_segments:
+                        b_new, e_new = self.copy_segment_inplace(data, res, self.sample_rate, seg["begin"], seg["end"])
+                        render_out_status_current["override_segments"].append({"begin": b_new, "end": e_new})
                 res = loudness_match_ola(res, self.get_audio_ori(), self.sample_rate)
                 if out_f0_image is not None:
                     out_f0 = self.processor.compute_f0_with_time(res, self.processor.samoye_config.data.sampling_rate)
@@ -1051,6 +1258,9 @@ class Pipeline:
                     samplerate=self.processor.samoye_config.data.sampling_rate,
                     data=res,
                 )
+                render_out_status.append(render_out_status_current)
+            
+            result["render_out_status"] = render_out_status
             
             if out_f0_image is not None:
                 plt.legend()
@@ -1059,6 +1269,8 @@ class Pipeline:
                 plt.title('Array Comparison')
                 plt.savefig(out_f0_image)
                 plt.close()
+            
+            return result
 
     
     def process_simple_samoye(ori_wave_path, spk_wave_path, ref_wave_path, shift=0):

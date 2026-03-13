@@ -131,6 +131,7 @@ def worker_main(
                     pipeline.time_shift(task["time_shift"]=="seg")
                 dtw_status = False
                 dtw_results = None
+                render_results = None
                 if task.get("dtw_match") in ["whisper", "hubert", "mix", "contact"]:
                     sentences = task.get("sentences")
                     if isinstance(sentences, list):
@@ -169,11 +170,11 @@ def worker_main(
                         outputs = []
                         for out_path, shift in zip(task["out_wave_path"], shifts):
                             outputs.append((out_path, int(shift)))
-                        pipeline.render_multi_shift(output=outputs, spk_wave_path=task.get("spk_wave_path"))
+                        render_results = pipeline.render_multi_shift(output=outputs, spk_wave_path=task.get("spk_wave_path"), sentenses=dtw_results)
                     else:
                         raise ValueError("shift should be a list with the same length as out_wave_path when out_wave_path is a list")
                 else:
-                    pipeline.render(output_path=task["out_wave_path"], spk_wave_path=task.get("spk_wave_path"), shift=int(task.get("shift", 0)))
+                    render_results = pipeline.render(output_path=task["out_wave_path"], spk_wave_path=task.get("spk_wave_path"), shift=int(task.get("shift", 0)), sentenses=dtw_results)
 
                 result_queue.put({
                     "id": request_id,
@@ -186,7 +187,8 @@ def worker_main(
                     "f0_std": pipeline.f0_std,
                     "f0_median": pipeline.f0_median,
                     "dtw_status": dtw_status,
-                    "dtw_results": dtw_results
+                    "dtw_results": dtw_results,
+                    "render_results": render_results
                 })
             else:
                 logger.info("do samoye")

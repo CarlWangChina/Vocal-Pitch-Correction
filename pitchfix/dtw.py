@@ -71,7 +71,8 @@ def get_dtw(wav_tensor_path, ref_tensor_path, max_shift_sec=10.0, frame_hop_sec=
 def get_dtw_vec(wav_tensor,
                 ref_tensor,
                 max_shift_sec=3,
-                frame_hop_sec=0.02):
+                frame_hop_sec=0.02,
+                return_avg_cost=False):
 
     max_shift_frames = int(max_shift_sec / frame_hop_sec)
 
@@ -106,4 +107,8 @@ def get_dtw_vec(wav_tensor,
         else:
             last = wav_time_map[i]
 
-    return wav_time_map.tolist()
+    if return_avg_cost:
+        avg_cost = D[-1, -1] / len(wp)
+        return wav_time_map.tolist(), avg_cost
+    else:
+        return wav_time_map.tolist()
