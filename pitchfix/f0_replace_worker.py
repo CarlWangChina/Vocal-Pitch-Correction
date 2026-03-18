@@ -10,6 +10,7 @@ import asyncio
 import uuid
 from multiprocessing import Process, Queue
 import logging
+import time
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
@@ -18,6 +19,21 @@ console_handler.setLevel(logging.INFO)
 formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 console_handler.setFormatter(formatter)
 logger.addHandler(console_handler)
+
+auto_dtw_config = {
+    "contact": {
+        "max_do_vec_math_avg_cost": 0.4,
+        "max_do_render_avg_cost": 0.6,
+    },
+    "whisper": {
+        "max_do_vec_math_avg_cost": 0.4,
+        "max_do_render_avg_cost": 0.6,
+    },
+    "hubert": {
+        "max_do_vec_math_avg_cost": 0.4,
+        "max_do_render_avg_cost": 0.6,
+    },
+}
 
 class WorkerWrapper:
     def __init__(self, worker_id, gpu_id):
@@ -122,19 +138,30 @@ def worker_main(
 
                 detection_pitch_shift = 0
 
+                process_time = {}
+
+                start = time.perf_counter()
                 pipeline = Pipeline(
                     ref_wave_path=task["ref_wave_path"],
                     ori_wave_path=task["wav_wave_path"],
                     processor=processor,)
+                process_time["init"] = time.perf_counter() - start
+
                 if task.get("time_shift") in ["seg", "all"]:
                     logger.info(f"do time shift with {task['time_shift']}")
+                    start = time.perf_counter()
                     pipeline.time_shift(task["time_shift"]=="seg")
+                    process_time["time_shift"] = time.perf_counter() - start
+
                 dtw_status = False
                 dtw_results = None
                 render_results = None
+                max_do_f0_math_avg_cost = 1
+                max_do_render_avg_cost = 1
                 if task.get("dtw_match") in ["whisper", "hubert", "mix", "contact"]:
+                    start = time.perf_counter()
                     sentences = task.get("sentences")
-                    max_do_f0_math_avg_cost = float(task.get("max_do_vec_math_avg_cost", 1))
+                    max_do_f0_math_avg_cost = float(task.get("max_do_vec_math_avg_cost", auto_dtw_config.get(task["dtw_match"], {}).get("max_do_vec_math_avg_cost", 1)))
                     if isinstance(sentences, list):
                         logger.info(f"do vec match with {task['dtw_match']} and sentences: {len(sentences)}")
                         if task.get("force_dtw", False):
@@ -167,11 +194,17 @@ def worker_main(
                                 logger.error(f"Error in do_vec_match: {e}")
                                 traceback.print_exc()
                                 dtw_status = False
-                max_do_render_avg_cost = float(task.get("max_do_render_avg_cost", 1))
+                    process_time["vec_match"] = time.perf_counter() - start
+
+                max_do_render_avg_cost = float(task.get("max_do_render_avg_cost", auto_dtw_config.get(task["dtw_match"], {}).get("max_do_render_avg_cost", 1)))
                 if task.get("f0_compare") in ["L1", "mean", "median", "kmeans"]:
                     logger.info(f"compare f0 with {task['f0_compare']}")
+                    start = time.perf_counter()
                     detection_pitch_shift = pipeline.match_f0(method=task["f0_compare"], available_note_ratio=task.get("available_note_ratio", 0.8))
                     pipeline.apply_f0_delta_to_ref(detection_pitch_shift)
+                    process_time["f0_compare"] = time.perf_counter() - start
+                
+                start = time.perf_counter()
                 if isinstance(task["out_wave_path"], list):
                     shifts = task.get("shift")
                     if isinstance(shifts, list) and len(shifts) == len(task["out_wave_path"]):
@@ -182,7 +215,8 @@ def worker_main(
                             output=outputs, 
                             spk_wave_path=task.get("spk_wave_path"), 
                             sentenses=dtw_results,
-                            max_do_render_avg_cost=max_do_render_avg_cost)
+                            max_do_render_avg_cost=max_do_render_avg_cost,
+                        detection_pitch_shift=detection_pitch_shift)
                     else:
                         raise ValueError("shift should be a list with the same length as out_wave_path when out_wave_path is a list")
                 else:
@@ -191,7 +225,9 @@ def worker_main(
                         spk_wave_path=task.get("spk_wave_path"), 
                         shift=int(task.get("shift", 0)), 
                         sentenses=dtw_results,
-                        max_do_render_avg_cost=max_do_render_avg_cost)
+                        max_do_render_avg_cost=max_do_render_avg_cost,
+                        detection_pitch_shift=detection_pitch_shift)
+                process_time["render"] = time.perf_counter() - start
 
                 result_queue.put({
                     "id": request_id,
@@ -205,7 +241,12 @@ def worker_main(
                     "f0_median": pipeline.f0_median,
                     "dtw_status": dtw_status,
                     "dtw_results": dtw_results,
-                    "render_results": render_results
+                    "render_results": render_results,
+                    "max_do_f0_math_avg_cost": max_do_f0_math_avg_cost,
+                    "max_do_render_avg_cost": max_do_render_avg_cost,
+                    "ref_duration": len(pipeline.get_audio_ref()) / pipeline.sample_rate,
+                    "ori_duration": len(pipeline.get_audio_ori()) / pipeline.sample_rate,
+                    "process_time": process_time
                 })
             else:
                 logger.info("do samoye")

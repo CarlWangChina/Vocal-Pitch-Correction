@@ -933,11 +933,11 @@ class Pipeline:
         end_index = round(end / frame_hop_sec)
 
         if begin_index < 0:
-            logger.warning("seg_vec_match: begin_index < 0, reset to 0")
+            # logger.warning("seg_vec_match: begin_index < 0, reset to 0")
             begin_index = 0
         if end_index < 0:
-            logger.warning("seg_vec_match: end_index < 0")
-            return
+            # logger.warning("seg_vec_match: end_index < 0")
+            return {"begin": begin, "end": end, "process_size": 0, "avg_cost": -1, "status": "skip due to empty segment (end_index < 0)"}
         
         vec_ori = vec_ori[begin_index:end_index]
         vec_ref = vec_ref[begin_index:end_index]
@@ -946,11 +946,16 @@ class Pipeline:
         ref_seg_len = len(vec_ref)
 
         if ori_seg_len == 0 or ref_seg_len == 0:
-            logger.warning("seg_vec_match: empty segment")
-            return
+            # logger.warning("seg_vec_match: empty segment: begin=%f, end=%f, ori_seg_len=%d, ref_seg_len=%d", begin, end, ori_seg_len, ref_seg_len)
+            return {
+                "begin": begin, 
+                "end": end, 
+                "process_size": 0, 
+                "avg_cost": -1, 
+                "status": "skip due to empty segment begin_index=%d, end_index=%d ori_seg_len=%d, ref_seg_len=%d" % (begin_index, end_index, ori_seg_len, ref_seg_len)}
         if ori_seg_len != ref_seg_len:
             min_len = min(ori_seg_len, ref_seg_len)
-            logger.warning("seg_vec_match: segment length mismatch, ori_seg_len=%d, ref_seg_len=%d, use min_len=%d", ori_seg_len, ref_seg_len, min_len)
+            # logger.warning("seg_vec_match: segment length mismatch, ori_seg_len=%d, ref_seg_len=%d, use min_len=%d", ori_seg_len, ref_seg_len, min_len)
             vec_ori = vec_ori[:min_len]
             vec_ref = vec_ref[:min_len]
 
@@ -1168,24 +1173,32 @@ class Pipeline:
             shift=0, 
             out_f0_image=None, 
             sentenses=None,
-            max_do_render_avg_cost=1):
+            max_do_render_avg_cost=1,
+            detection_pitch_shift=0):
         assert isinstance(output_path, str)
         assert isinstance(shift, int)
         logger.info("rendering:output_path=%s", output_path)
-        return self.render_multi_shift([(output_path, shift)], spk_wave_path, out_f0_image, sentenses, max_do_render_avg_cost)
+        return self.render_multi_shift(
+            [(output_path, shift)], 
+            spk_wave_path, 
+            out_f0_image, 
+            sentenses, 
+            max_do_render_avg_cost, 
+            detection_pitch_shift)
     
     def render_multi_shift(self, output:list[tuple[str, int]], 
                            spk_wave_path=None, 
                            out_f0_image=None,
                            sentenses=None, # 只处理这些句子，格式同do_vec_match_with_sentences的返回值
-                           max_do_render_avg_cost=1):
+                           max_do_render_avg_cost=1,
+                           detection_pitch_shift=0):
         result = {}
         if sentenses is not None:
             # sentenses_index = [{"begin": item["begin"]*self.sample_rate, "end": item["end"]*self.sample_rate} for item in sentenses if item["avg_cost"] <= max_do_render_avg_cost]
             sentenses_index = []
             sentenses_skiped = []
             for item in sentenses:
-                if item["avg_cost"] <= max_do_render_avg_cost:
+                if item["avg_cost"] > 0 and item["avg_cost"] <= max_do_render_avg_cost:
                     sentenses_index.append({"begin": item["begin"]*self.sample_rate, "end": item["end"]*self.sample_rate})
                 else:
                     sentenses_skiped.append(item)
@@ -1251,6 +1264,10 @@ class Pipeline:
             logger.info("f0_delta=%d L1_distance_shift_0=%f L1_distance_shift_12=%f", f0_delta, L1_distance_shift_0, L1_distance_shift_12)
 
             render_out_status = []
+            ori_audio_shifted = self.get_audio_ori()
+            # 对音频执行变调
+            # ori_audio_shifted = librosa.effects.pitch_shift(ori_audio_shifted, self.sample_rate, detection_pitch_shift*12)
+            
             for item in output:
                 render_out_status_current = {}
                 if sentenses is not None:
@@ -1267,9 +1284,8 @@ class Pipeline:
                         spk_wave_path if spk_wave_path else ori_audio
                     )
                 if sentenses is not None:
-                    data = self.get_audio_ori()
                     for seg in complement_segments:
-                        b_new, e_new = self.copy_segment_inplace(data, res, self.sample_rate, seg["begin"], seg["end"])
+                        b_new, e_new = self.copy_segment_inplace(ori_audio_shifted, res, self.sample_rate, seg["begin"], seg["end"])
                         render_out_status_current["override_segments"].append({"begin": b_new, "end": e_new})
                 res = loudness_match_ola(res, self.get_audio_ori(), self.sample_rate)
                 if out_f0_image is not None:
