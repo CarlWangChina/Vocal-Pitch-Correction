@@ -22,15 +22,15 @@ logger.addHandler(console_handler)
 
 auto_dtw_config = {
     "contact": {
-        "max_do_vec_math_avg_cost": 0.4,
+        "max_do_vec_match_avg_cost": 0.4,
         "max_do_render_avg_cost": 0.6,
     },
     "whisper": {
-        "max_do_vec_math_avg_cost": 0.4,
+        "max_do_vec_match_avg_cost": 0.4,
         "max_do_render_avg_cost": 0.6,
     },
     "hubert": {
-        "max_do_vec_math_avg_cost": 0.4,
+        "max_do_vec_match_avg_cost": 0.4,
         "max_do_render_avg_cost": 0.6,
     },
 }
@@ -156,26 +156,26 @@ def worker_main(
                 dtw_status = False
                 dtw_results = None
                 render_results = None
-                max_do_f0_math_avg_cost = 1
+                max_do_f0_match_avg_cost = 1
                 max_do_render_avg_cost = 1
                 if task.get("dtw_match") in ["whisper", "hubert", "mix", "contact"]:
                     start = time.perf_counter()
                     sentences = task.get("sentences")
-                    max_do_f0_math_avg_cost = float(task.get("max_do_vec_math_avg_cost", auto_dtw_config.get(task["dtw_match"], {}).get("max_do_vec_math_avg_cost", 1)))
+                    max_do_f0_match_avg_cost = float(task.get("max_do_vec_match_avg_cost", auto_dtw_config.get(task["dtw_match"], {}).get("max_do_vec_match_avg_cost", 1)))
                     if isinstance(sentences, list):
                         logger.info(f"do vec match with {task['dtw_match']} and sentences: {len(sentences)}")
                         if task.get("force_dtw", False):
                             dtw_results = pipeline.do_vec_match_with_sentences(
                                 sentences,
                                 use_vector=task["dtw_match"], 
-                                max_do_f0_math_avg_cost=max_do_f0_math_avg_cost)
+                                max_do_f0_match_avg_cost=max_do_f0_match_avg_cost)
                             dtw_status = True
                         else:
                             try:
                                 dtw_results = pipeline.do_vec_match_with_sentences(
                                     sentences, 
                                     use_vector=task["dtw_match"], 
-                                    max_do_f0_math_avg_cost=max_do_f0_math_avg_cost)
+                                    max_do_f0_match_avg_cost=max_do_f0_match_avg_cost)
                                 dtw_status = True
                             except Exception as e:
                                 logger.error(f"Error in do_vec_match: {e}")
@@ -242,7 +242,7 @@ def worker_main(
                     "dtw_status": dtw_status,
                     "dtw_results": dtw_results,
                     "render_results": render_results,
-                    "max_do_f0_math_avg_cost": max_do_f0_math_avg_cost,
+                    "max_do_f0_match_avg_cost": max_do_f0_match_avg_cost,
                     "max_do_render_avg_cost": max_do_render_avg_cost,
                     "ref_duration": len(pipeline.get_audio_ref()) / pipeline.sample_rate,
                     "ori_duration": len(pipeline.get_audio_ori()) / pipeline.sample_rate,

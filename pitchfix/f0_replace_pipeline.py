@@ -15,7 +15,7 @@ from matplotlib.ticker import MultipleLocator
 from scipy.signal import find_peaks
 from time_shift import optimal_shift_bounded
 from time_shift_inliers import max_inliers_shift_bounded
-from dtw import get_dtw_vec, dtw_upsample
+from dtw import get_dtw_vec, get_dtw_vec_fast, dtw_upsample
 from contextlib import contextmanager
 from omegaconf import OmegaConf
 from types import SimpleNamespace
@@ -871,7 +871,7 @@ class Pipeline:
         self.whisper_ori = None
         self.hubert_ori = None
     
-    def do_vec_match_with_sentences(self, sentences: list, use_vector="hubert", max_do_f0_math_avg_cost=1):
+    def do_vec_match_with_sentences(self, sentences: list, use_vector="hubert", max_do_f0_match_avg_cost=1):
         sentences_sec = []
         for sentence in sentences:
             if isinstance(sentence, list) or isinstance(sentence, tuple):
@@ -901,11 +901,12 @@ class Pipeline:
                 sentence[0],
                 sentence[1],
                 use_vector=use_vector,
-                max_do_f0_math_avg_cost=max_do_f0_math_avg_cost))
+                max_do_f0_match_avg_cost=max_do_f0_match_avg_cost))
         return result
 
-    def seg_vec_match(self, begin: float, end: float, use_vector="hubert", max_do_f0_math_avg_cost=1):
-        # 选择特征
+    def seg_vec_match(self, begin: float, end: float, use_vector="hubert",
+                  max_do_f0_match_avg_cost=1, extend=4):
+        # -------- 选择特征 --------
         if use_vector == "hubert":
             frame_hop_sec = 0.02
             vec_ori = self.get_ori_hubert()
@@ -920,7 +921,7 @@ class Pipeline:
             frame_hop_sec = 0.02
             vec_ori = self.get_ori_mix_vec()
             vec_ref = self.get_ref_mix_vec()
-        
+
         elif use_vector == "contact":
             frame_hop_sec = 0.02
             vec_ori = self.get_ori_contact_vec()
@@ -929,59 +930,81 @@ class Pipeline:
         else:
             raise ValueError("unknown vector type")
 
+        # -------- 原始区间 --------
         begin_index = round(begin / frame_hop_sec)
         end_index = round(end / frame_hop_sec)
 
-        if begin_index < 0:
-            # logger.warning("seg_vec_match: begin_index < 0, reset to 0")
-            begin_index = 0
-        if end_index < 0:
-            # logger.warning("seg_vec_match: end_index < 0")
-            return {"begin": begin, "end": end, "process_size": 0, "avg_cost": -1, "status": "skip due to empty segment (end_index < 0)"}
-        
-        vec_ori = vec_ori[begin_index:end_index]
-        vec_ref = vec_ref[begin_index:end_index]
+        # -------- 扩展区间 --------
+        extend_frames = round(extend / frame_hop_sec)
 
-        ori_seg_len = len(vec_ori)
-        ref_seg_len = len(vec_ref)
+        ext_begin = max(0, begin_index - extend_frames)
+        ext_end = min(len(vec_ori), end_index + extend_frames)
+
+        if ext_end <= ext_begin:
+            return {
+                "begin": begin,
+                "end": end,
+                "process_size": 0,
+                "avg_cost": -1,
+                "status": "skip due to empty extended segment"
+            }
+
+        # -------- 切片（扩展后的）--------
+        vec_ori_ext = vec_ori[ext_begin:ext_end]
+        vec_ref_ext = vec_ref[ext_begin:ext_end]
+
+        ori_seg_len = len(vec_ori_ext)
+        ref_seg_len = len(vec_ref_ext)
 
         if ori_seg_len == 0 or ref_seg_len == 0:
-            # logger.warning("seg_vec_match: empty segment: begin=%f, end=%f, ori_seg_len=%d, ref_seg_len=%d", begin, end, ori_seg_len, ref_seg_len)
             return {
-                "begin": begin, 
-                "end": end, 
-                "process_size": 0, 
-                "avg_cost": -1, 
-                "status": "skip due to empty segment begin_index=%d, end_index=%d ori_seg_len=%d, ref_seg_len=%d" % (begin_index, end_index, ori_seg_len, ref_seg_len)}
+                "begin": begin,
+                "end": end,
+                "process_size": 0,
+                "avg_cost": -1,
+                "status": "skip due to empty segment"
+            }
+
         if ori_seg_len != ref_seg_len:
             min_len = min(ori_seg_len, ref_seg_len)
-            # logger.warning("seg_vec_match: segment length mismatch, ori_seg_len=%d, ref_seg_len=%d, use min_len=%d", ori_seg_len, ref_seg_len, min_len)
-            vec_ori = vec_ori[:min_len]
-            vec_ref = vec_ref[:min_len]
+            vec_ori_ext = vec_ori_ext[:min_len]
+            vec_ref_ext = vec_ref_ext[:min_len]
 
-        # DTW 映射
-        f0_map, avg_cost = get_dtw_vec(vec_ori, vec_ref, return_avg_cost=True)
+        # -------- DTW --------
+        f0_map, avg_cost = get_dtw_vec(vec_ori_ext, vec_ref_ext, return_avg_cost=True)
+        # f0_map, avg_cost = get_dtw_vec_fast(vec_ori_ext, vec_ref_ext, return_avg_cost=True)
 
-        if avg_cost > max_do_f0_math_avg_cost:
-            return {"begin": begin, "end": end, "process_size": 0, "avg_cost": avg_cost, "status": "skip due to high avg_cost"}
+        if avg_cost > max_do_f0_match_avg_cost:
+            return {
+                "begin": begin,
+                "end": end,
+                "process_size": 0,
+                "avg_cost": avg_cost,
+                "status": "skip due to high avg_cost"
+            }
 
         ref_f0 = self.get_ref_f0()
 
-        base = begin_index * 2
-        seg_len = len(f0_map)
+        # -------- 映射基准（注意：现在是 ext_begin）--------
+        base = ext_begin * 2
 
-        # -------- step1: 缓存 source f0 --------
-        src_f0 = [None] * seg_len
+        # -------- 原始区间在扩展区间中的偏移 --------
+        write_begin = begin_index - ext_begin
+        write_end = write_begin + (end_index - begin_index)
 
-        for i in range(seg_len):
+        # -------- step1: 缓存 --------
+        src_f0 = [None] * len(f0_map)
 
+        for i in range(len(f0_map)):
             mapping_value = f0_map[i] + base
-
             if 0 <= mapping_value < len(ref_f0):
                 src_f0[i] = ref_f0[mapping_value][1]
 
-        # -------- step2: 原地写回 --------
-        for i in range(seg_len):
+        # -------- step2: 只写回原始区间 --------
+        for i in range(write_begin, write_end):
+
+            if i < 0 or i >= len(src_f0):
+                continue
 
             global_i = base + i
 
@@ -989,29 +1012,37 @@ class Pipeline:
                 break
 
             new_f0 = src_f0[i]
-
             if new_f0 is None:
                 continue
 
             t, _ = ref_f0[global_i]
-
             ref_f0[global_i] = (t, new_f0)
 
-        return {"begin": begin, "end": end, "process_size": min(ori_seg_len, ref_seg_len) * frame_hop_sec, "avg_cost": avg_cost, "status": "success"}
+        return {
+            "begin": begin,
+            "end": end,
+            "process_size": (end_index - begin_index) * frame_hop_sec,
+            "avg_cost": avg_cost,
+            "write_begin": (write_begin+ext_begin) * frame_hop_sec,
+            "write_end": (write_end+ext_begin) * frame_hop_sec,
+            "ext_begin": ext_begin * frame_hop_sec,
+            "ext_end": ext_end * frame_hop_sec,
+            "status": "success"
+        }
 
     def full_vec_match(self, use_vector="hubert"): #可选用hubert还是whisper
         logger.info("do vec_match:use_vector=%s", use_vector)
         if use_vector == "hubert":
-            f0_map = get_dtw_vec(self.get_ori_hubert(), self.get_ref_hubert())
+            f0_map = get_dtw_vec_fast(self.get_ori_hubert(), self.get_ref_hubert())
         elif use_vector == "whisper":
-            f0_map = get_dtw_vec(self.get_ori_whisper(), self.get_ref_whisper())
+            f0_map = get_dtw_vec_fast(self.get_ori_whisper(), self.get_ref_whisper())
         elif use_vector == "mix":
-            f0_map = get_dtw_vec(
+            f0_map = get_dtw_vec_fast(
                 self.get_ori_mix_vec(),
                 self.get_ref_mix_vec()
             )
         elif use_vector == "contact":
-            f0_map = get_dtw_vec(
+            f0_map = get_dtw_vec_fast(
                 self.get_ori_contact_vec(),
                 self.get_ref_contact_vec()
             )
