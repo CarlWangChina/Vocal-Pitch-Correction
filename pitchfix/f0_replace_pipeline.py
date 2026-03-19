@@ -17,8 +17,6 @@ from time_shift import optimal_shift_bounded
 from time_shift_inliers import max_inliers_shift_bounded
 from dtw import get_dtw_vec, get_dtw_vec_fast, dtw_upsample
 from contextlib import contextmanager
-from omegaconf import OmegaConf
-from types import SimpleNamespace
 import logging
 import torch
 import sys
@@ -29,11 +27,8 @@ sys.path.append(CURRENT_PATH)
 SAMOYE_PATH = os.path.join(CURRENT_PATH, "samoye")
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import samoye.pitch.inference
-import samoye.hubert.inference
-import samoye.whisper_svc.inference
-import samoye.svc_inference
-import crepe
+
+from samoye_processor import Processor
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
@@ -43,254 +38,6 @@ formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(messag
 console_handler.setFormatter(formatter)
 logger.addHandler(console_handler)
 
-
-class Processor:
-    def __init__(self, device="cuda"):
-        self.device = device
-
-        self.whisper = samoye.whisper_svc.inference.load_model(
-            os.path.join(SAMOYE_PATH, "whisper_pretrain", "large-v2.pt"), device)
-        
-        self.hubert = samoye.hubert.inference.load_model(
-            os.path.join(SAMOYE_PATH,"hubert_pretrain", "hubert-soft-0d54a1f4.pt"), device)
-
-        self.samoye_config = OmegaConf.load(os.path.join(SAMOYE_PATH, "configs", "sovits_spk_1700h.yaml"))
-        self.samoye_model = samoye.svc_inference.SynthesizerInfer(
-                self.samoye_config.data.filter_length // 2 + 1, 
-                self.samoye_config.data.segment_size // self.samoye_config.data.hop_length, 
-                self.samoye_config
-            )
-        samoye.svc_inference.load_svc_model(os.path.join(SAMOYE_PATH, "sovits_spk_1700h_0020.pt"), self.samoye_model)
-        self.retrieval_config = SimpleNamespace(
-            enable_retrieval = False)
-        self.samoye_retrieval = samoye.svc_inference.create_retrival(self.retrieval_config)
-        self.samoye_model.eval()
-        self.samoye_model.to(device)
-        
-    @staticmethod
-    def preprocess_audio(audio, ori_sr, target_sr=16000):
-        if audio.ndim == 2:
-            # (N, 2) 或 (2, N)
-            if audio.shape[1] == 2:
-                audio = audio.mean(axis=1)
-            elif audio.shape[0] == 2:
-                audio = audio.mean(axis=0)
-        # 音频采样率转换
-        if ori_sr != target_sr:
-            audio = librosa.resample(audio, orig_sr=ori_sr, target_sr=target_sr)
-        return audio
-    
-    # 计算whisper
-    def compute_whisper(self, audio, sr):
-        audio = self.preprocess_audio(audio, sr)
-        audln = audio.shape[0]
-        ppg_a = []
-        idx_s = 0
-        while (idx_s + 15 * 16000 < audln):
-            short = audio[idx_s:idx_s + 15 * 16000]
-            idx_s = idx_s + 15 * 16000
-            ppgln = 15 * 16000 // 320
-            # short = pad_or_trim(short)
-            if not (self.device == "cpu"):
-                short = short.astype(np.float32)
-            mel = samoye.whisper_svc.inference.log_mel_spectrogram(short).to(self.device)
-            if not (self.device == "cpu"):
-                mel = mel.half()
-            with torch.no_grad():
-                mel = mel + torch.randn_like(mel) * 0.1
-                ppg = self.whisper.encoder(mel.unsqueeze(0))
-                ppg = ppg.view(-1, ppg.shape[-1]).data.cpu().float().numpy()
-                ppg = ppg[:ppgln,]  # [length, dim=1024]
-                ppg_a.extend(ppg)
-        if (idx_s < audln):
-            short = audio[idx_s:audln]
-            ppgln = (audln - idx_s) // 320
-            # short = pad_or_trim(short)
-            if not (self.device == "cpu"):
-                short = short.astype(np.float32)
-            mel = samoye.whisper_svc.inference.log_mel_spectrogram(short).to(self.device)
-            if not (self.device == "cpu"):
-                mel = mel.half()
-            with torch.no_grad():
-                mel = mel + torch.randn_like(mel) * 0.1
-                ppg = self.whisper.encoder(mel.unsqueeze(0))
-                ppg = ppg.view(-1, ppg.shape[-1]).data.cpu().float().numpy()
-                ppg = ppg[:ppgln,]  # [length, dim=1024]
-                ppg_a.extend(ppg)
-        return np.array(ppg_a)
-    
-    # 计算hubert
-    def compute_hubert(self, audio, sr):
-        audio = self.preprocess_audio(audio, sr)
-        audln = audio.shape[0]
-        
-        vec_a = []
-        idx_s = 0
-        while (idx_s + 20 * 16000 < audln):
-            feats = audio[idx_s:idx_s + 20 * 16000]
-            feats = torch.from_numpy(feats).to(self.device)
-            feats = feats[None, None, :]
-            if not (self.device == "cpu"):
-                feats = feats.half()
-            with torch.no_grad():
-                vec = self.hubert.units(feats)
-                vec = vec.view(-1, vec.shape[-1]).data.cpu().float().numpy()
-                vec_a.extend(vec)
-            idx_s = idx_s + 20 * 16000
-        if (idx_s < audln):
-            feats = audio[idx_s:audln]
-            feats = torch.from_numpy(feats).to(self.device)
-            feats = feats[None, None, :]
-            if not (self.device == "cpu"):
-                feats = feats.half()
-            with torch.no_grad():
-                vec = self.hubert.units(feats)
-                vec = vec.view(-1, vec.shape[-1]).data.cpu().float().numpy()
-                # print(vec.shape)   # [length, dim=256] hop=320
-                vec_a.extend(vec)
-        return np.array(vec_a)
-    
-    def compute_f0(self, audio, sr):
-        audio = self.preprocess_audio(audio, sr)
-        audio = torch.tensor(np.copy(audio).astype(np.float32))[None]
-        audio = audio + torch.randn_like(audio) * 0.001
-        # Here we'll use a 20 millisecond hop length
-        hop_length = 320
-        fmin = 50
-        fmax = 1000
-        model = "full"
-        batch_size = 512
-        pitch = crepe.predict(
-            audio,
-            sr,
-            hop_length,
-            fmin,
-            fmax,
-            model,
-            batch_size=batch_size,
-            device=self.device,
-            return_periodicity=False,
-        )
-        pitch = np.repeat(pitch, 2, -1)  # 320 -> 160 * 2
-        pitch = crepe.filter.mean(pitch, 5)
-        pitch = pitch.squeeze(0)
-        logger.info("f0 shape: %s max: %s min: %s", pitch.shape, pitch.max(), pitch.min())
-        return pitch
-    
-    def compute_f0_with_time(self, audio, sr):
-        pitch = self.compute_f0(audio, sr)
-        # print(pitch.shape)
-        pitch = pitch.tolist()
-        res = []
-        for i in range(len(pitch)):
-            t = i * 10
-            minute = t // 60000
-            seconds = (t - minute * 60000) // 1000
-            millisecond = t % 1000
-            
-            res.append((f"{minute}m {seconds}s {millisecond:3d}",int(pitch[i])))
-        
-        return res
-    
-    def generate(self, ppg, pit, vec, shift, spk):
-        # ppg是whisper, pit是crepe, vec是hubert
-        spk_wav_path = [spk]
-
-        ppg = np.repeat(ppg, 2, 0)  # 320 PPG -> 160 * 2
-        ppg = torch.FloatTensor(ppg)
-        # ppg = torch.zeros_like(ppg)
-
-        vec = np.repeat(vec, 2, 0)  # 320 PPG -> 160 * 2
-        vec = torch.FloatTensor(vec)
-        # vec = torch.zeros_like(vec)
-
-        print("pitch shift: ", shift)
-        pit = [item[1] for item in pit]
-        if shift == 0:
-            pass
-        else:
-            pit = np.array(pit)
-            source = pit[pit > 0]
-            source_ave = source.mean()
-            source_min = source.min()
-            source_max = source.max()
-            print(
-                f"source pitch statics: mean={source_ave:0.1f}, \
-                    min={source_min:0.1f}, max={source_max:0.1f}"
-            )
-            shift = 2 ** (shift / 12)
-            pit = pit * shift
-        pit = torch.FloatTensor(pit)
-
-        # out_audio = samoye.svc_inference.svc_infer(
-        #     self.samoye_model, 
-        #     self.samoye_retrieval, 
-        #     spk_wav_path,
-        #     pit,
-        #     ppg,
-        #     vec,
-        #     self.samoye_config, 
-        #     self.device)
-        out_audio = self.svc_infer(spk_wav_path, pit, ppg, vec)
-        return out_audio
-    
-    def svc_infer(self, spk_wav_path, pit, ppg, vec):
-        len_pit = pit.size()[0]
-        len_vec = vec.size()[0]
-        len_ppg = ppg.size()[0]
-        len_min = min(len_pit, len_vec)
-        len_min = min(len_min, len_ppg)
-        pit = pit[:len_min]
-        vec = vec[:len_min, :]
-        ppg = ppg[:len_min, :]
-
-        with torch.no_grad():
-            source = pit.unsqueeze(0).to(self.device)
-            source = self.samoye_model.pitch2source(source)
-            pitwav = self.samoye_model.source2wav(source)
-            # write("svc_out_pit.wav", hp.data.sampling_rate, pitwav)
-
-            hop_size = self.samoye_config.data.hop_length
-            all_frame = len_min
-            hop_frame = 10
-            out_chunk = 2500  # 25 S
-            out_index = 0
-            out_audio = []
-
-            while out_index < all_frame:
-
-                if out_index == 0:  # start frame
-                    cut_s = 0
-                    cut_s_out = 0
-                else:
-                    cut_s = out_index - hop_frame
-                    cut_s_out = hop_frame * hop_size
-
-                if out_index + out_chunk + hop_frame > all_frame:  # end frame
-                    cut_e = all_frame
-                    cut_e_out = -1
-                else:
-                    cut_e = out_index + out_chunk + hop_frame
-                    cut_e_out = -1 * hop_frame * hop_size
-
-                sub_ppg = self.samoye_retrieval.retriv_whisper(ppg[cut_s:cut_e, :])
-                sub_vec = self.samoye_retrieval.retriv_hubert(vec[cut_s:cut_e, :])
-                sub_ppg = sub_ppg.unsqueeze(0).to(self.device)
-                sub_vec = sub_vec.unsqueeze(0).to(self.device)
-                sub_pit = pit[cut_s:cut_e].unsqueeze(0).to(self.device)
-                sub_len = torch.LongTensor([cut_e - cut_s]).to(self.device)
-                sub_har = source[:, :, cut_s * hop_size : cut_e * hop_size].to(self.device)
-                sub_out = self.samoye_model.inference(
-                    sub_ppg, sub_vec, sub_pit, spk_wav_path, sub_len, sub_har
-                )
-                sub_out = sub_out[0, 0].data.cpu().detach().numpy()
-
-                sub_out = sub_out[cut_s_out:cut_e_out]
-                out_audio.extend(sub_out)
-                out_index = out_index + out_chunk
-
-            out_audio = np.asarray(out_audio)
-        return out_audio
     
 class Pipeline:
     def __init__(self, ref_wave_path, ori_wave_path, processor:Processor):
@@ -1117,16 +864,19 @@ class Pipeline:
         logger.info("f0_ref update")
         self.f0_ref = tmp_f0 # f0_ref是真正参与计算的f0
 
-        result_seg_status = []
-        if segment_costs is not None and len(segment_costs) > 0:
-            for i in range(len(sentences)):
-                result_seg_status.append({
-                    "begin": sentences[i][0],
-                    "end": sentences[i][1],
-                    "process_size": sentences[i][1] - sentences[i][0],
-                    "avg_cost": segment_costs[i],
-                    "status": "success" if segment_costs[i] > 0 else "skip due to empty segment"
-                })
+        if sentences is None:
+            result_seg_status = None
+        else:
+            result_seg_status = []
+            if segment_costs is not None and len(segment_costs) > 0:
+                for i in range(len(sentences)):
+                    result_seg_status.append({
+                        "begin": sentences[i][0],
+                        "end": sentences[i][1],
+                        "process_size": sentences[i][1] - sentences[i][0],
+                        "avg_cost": segment_costs[i],
+                        "status": "success" if segment_costs[i] > 0 else "skip due to empty segment"
+                    })
 
         return avg_cost, result_seg_status
 
@@ -1308,6 +1058,8 @@ class Pipeline:
             complement_segments = self.complement_segments(sentenses_index, self.get_audio_ori().shape[0])
             result["keep_ori"] = [{"begin": item["begin"]/self.sample_rate, "end": item["end"]/self.sample_rate} for item in complement_segments]
             result["sentenses_skiped"] = sentenses_skiped
+        
+
         with self.get_audio_ori_path() as ori_audio:
             target_f0 = self.get_ref_f0()
             f0_tmp = [item[1] for item in target_f0]
@@ -1316,6 +1068,9 @@ class Pipeline:
             self.f0_mean = statistics.mean(f0_tmp)
             self.f0_std = statistics.stdev(f0_tmp)
             self.f0_median = statistics.median(f0_tmp)
+
+            spk = self.processor.samoye_model.spk_encoder_helper.forward([spk_wave_path if spk_wave_path else ori_audio], infer=True)
+            spk = spk.to(self.processor.device)
 
             if out_f0_image is not None:
                 plt.figure(figsize=(80, 6))
@@ -1330,20 +1085,16 @@ class Pipeline:
             res_map = dict()
 
             # 测试是否出现了倍频的情况
-            res_map[0] = self.processor.generate(
+            res_init = self.processor.generate_batch(
                 self.get_ori_whisper(),
                 target_f0,
                 self.get_ori_hubert(),
-                0,
-                spk_wave_path if spk_wave_path else ori_audio
+                [0, -12],
+                spk
             )
-            res_map[-12] = self.processor.generate(
-                self.get_ori_whisper(),
-                target_f0,
-                self.get_ori_hubert(),
-                -12,
-                spk_wave_path if spk_wave_path else ori_audio
-            )
+            res_map[0] = res_init[0]
+            res_map[-12] = res_init[1]
+
             f0_ori = self.get_ori_f0()
             f0_audio_shift_0 = self.processor.compute_f0_with_time(res_map[0], self.processor.samoye_config.data.sampling_rate)
             f0_audio_shift_12 = self.processor.compute_f0_with_time(res_map[-12], self.processor.samoye_config.data.sampling_rate)
@@ -1379,13 +1130,13 @@ class Pipeline:
                 if current_shift in res_map:
                     res = res_map[current_shift]
                 else:
-                    res = self.processor.generate(
+                    res = self.processor.generate_batch(
                         self.get_ori_whisper(),
                         target_f0,
                         self.get_ori_hubert(),
-                        current_shift,
-                        spk_wave_path if spk_wave_path else ori_audio
-                    )
+                        [current_shift],
+                        spk
+                    )[0]
                 if sentences is not None:
                     for seg in complement_segments:
                         b_new, e_new = self.copy_segment_inplace(ori_audio_shifted, res, self.sample_rate, seg["begin"], seg["end"])
@@ -1450,16 +1201,17 @@ def render(
         detection_pitch_shift = pipeline.match_f0(method=f0_compare, available_note_ratio=available_note_ratio)
         logger.info("detected pitch_shift=%s", detection_pitch_shift)
         pipeline.apply_f0_delta_to_ref(detection_pitch_shift)
-    pipeline.render(output_path=out_wave_path, spk_wave_path=spk_wave_path, shift=shift, sentences=dtw_results)
+    result = pipeline.render(output_path=out_wave_path, spk_wave_path=spk_wave_path, shift=shift, sentences=dtw_results)
     print("avg_cost:", avg_cost)
     print("dtw_results:", dtw_results)
+    print("result:", result)
     return detection_pitch_shift
 
 if __name__== "__main__":
     render(
         ref_wave_path="outputs/52首diffpitch修音高歌曲音频/444234年轮815分/444234年轮815分-原唱干声.wav",
         wav_wave_path="outputs/audio_test_20260130/444234年轮815分/用户演唱干声.wav",
-        out_wave_path="test.wav",
+        out_wave_path="test.mp3",
         f0_compare="L1",
         available_note_ratio=0.8,
         shift=0,
