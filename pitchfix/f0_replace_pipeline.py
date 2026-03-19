@@ -895,6 +895,13 @@ class Pipeline:
                 sentences_sec[i][1] += 0.5
                 sentences_sec[i+1][0] -= 0.5
 
+        
+        #处理首尾
+        if len(sentences_sec) > 0:
+            if sentences_sec[0][0] > 0.5:
+                sentences_sec[0][0] -= 0.5
+            sentences_sec[-1][1] += 0.5
+
         #开始匹配
         for sentence in sentences_sec:
             result.append(self.seg_vec_match(
@@ -1030,22 +1037,74 @@ class Pipeline:
             "status": "success"
         }
 
-    def full_vec_match(self, use_vector="hubert"): #可选用hubert还是whisper
+    def full_vec_match(self, use_vector="hubert", sentences=None): #可选用hubert还是whisper
         logger.info("do vec_match:use_vector=%s", use_vector)
+        
         if use_vector == "hubert":
-            f0_map = get_dtw_vec_fast(self.get_ori_hubert(), self.get_ref_hubert())
+            frame_hop_sec = 0.02
+            vec_ori = self.get_ori_hubert()
+            vec_ref = self.get_ref_hubert()
+
         elif use_vector == "whisper":
-            f0_map = get_dtw_vec_fast(self.get_ori_whisper(), self.get_ref_whisper())
+            frame_hop_sec = 0.02
+            vec_ori = self.get_ori_whisper()
+            vec_ref = self.get_ref_whisper()
+
         elif use_vector == "mix":
-            f0_map = get_dtw_vec_fast(
-                self.get_ori_mix_vec(),
-                self.get_ref_mix_vec()
-            )
+            frame_hop_sec = 0.02
+            vec_ori = self.get_ori_mix_vec()
+            vec_ref = self.get_ref_mix_vec()
+
         elif use_vector == "contact":
-            f0_map = get_dtw_vec_fast(
-                self.get_ori_contact_vec(),
-                self.get_ref_contact_vec()
-            )
+            frame_hop_sec = 0.02
+            vec_ori = self.get_ori_contact_vec()
+            vec_ref = self.get_ref_contact_vec()
+
+        else:
+            raise ValueError("unknown vector type")
+        
+        # 统一向量长度
+        min_len = min(len(vec_ori), len(vec_ref))
+        vec_ori = vec_ori[:min_len]
+        vec_ref = vec_ref[:min_len]
+
+        # 扩展sentences
+        if sentences is not None:
+            sentences_sec = []
+            for sentence in sentences:
+                if isinstance(sentence, list) or isinstance(sentence, tuple):
+                    begin_sec = sentence[0]
+                    end_sec = sentence[1]
+                    if isinstance(begin_sec, (int, float)) and isinstance(end_sec, (int, float)):
+                        sentences_sec.append([begin_sec, end_sec])
+
+            #扩展边界
+            for i in range(len(sentences_sec)-1):
+                current_end = sentences_sec[i][1]
+                next_begin = sentences_sec[i+1][0]
+                gap = next_begin - current_end
+                if gap < 1.0: #如果间隔小于1秒，就扩展边界到两者中点
+                    mid_point = (current_end + next_begin) / 2
+                    sentences_sec[i][1] = mid_point
+                    sentences_sec[i+1][0] = mid_point
+                else:
+                    sentences_sec[i][1] += 0.5
+                    sentences_sec[i+1][0] -= 0.5
+            
+            #处理首尾
+            if len(sentences_sec) > 0:
+                if sentences_sec[0][0] > 0.5:
+                    sentences_sec[0][0] -= 0.5
+                sentences_sec[-1][1] += 0.5
+            
+            sentences = sentences_sec
+
+        f0_map, avg_cost, segment_costs = get_dtw_vec_fast(
+            vec_ori,
+            vec_ref,
+            return_avg_cost=True,
+            segments=sentences
+        )
         f0_map = dtw_upsample(f0_map)
         ref_f0 = self.get_ref_f0()
         tmp_f0 = [(item[0], item[1]) for item in ref_f0]
@@ -1057,6 +1116,19 @@ class Pipeline:
                     tmp_f0[i] = (tmp_f0[i][0], ref_f0[mapping_value][1])
         logger.info("f0_ref update")
         self.f0_ref = tmp_f0 # f0_ref是真正参与计算的f0
+
+        result_seg_status = []
+        if segment_costs is not None and len(segment_costs) > 0:
+            for i in range(len(sentences)):
+                result_seg_status.append({
+                    "begin": sentences[i][0],
+                    "end": sentences[i][1],
+                    "process_size": sentences[i][1] - sentences[i][0],
+                    "avg_cost": segment_costs[i],
+                    "status": "success" if segment_costs[i] > 0 else "skip due to empty segment"
+                })
+
+        return avg_cost, result_seg_status
 
     @torch.inference_mode
     def get_mix_time_feature(self, whisper:np.ndarray, hubert:np.ndarray):
@@ -1203,7 +1275,7 @@ class Pipeline:
             spk_wave_path=None ,
             shift=0, 
             out_f0_image=None, 
-            sentenses=None,
+            sentences=None,
             max_do_render_avg_cost=1,
             detection_pitch_shift=0):
         assert isinstance(output_path, str)
@@ -1213,22 +1285,22 @@ class Pipeline:
             [(output_path, shift)], 
             spk_wave_path, 
             out_f0_image, 
-            sentenses, 
+            sentences, 
             max_do_render_avg_cost, 
             detection_pitch_shift)
     
     def render_multi_shift(self, output:list[tuple[str, int]], 
                            spk_wave_path=None, 
                            out_f0_image=None,
-                           sentenses=None, # 只处理这些句子，格式同do_vec_match_with_sentences的返回值
+                           sentences=None, # 只处理这些句子，格式同do_vec_match_with_sentences的返回值
                            max_do_render_avg_cost=1,
                            detection_pitch_shift=0):
         result = {}
-        if sentenses is not None:
-            # sentenses_index = [{"begin": item["begin"]*self.sample_rate, "end": item["end"]*self.sample_rate} for item in sentenses if item["avg_cost"] <= max_do_render_avg_cost]
+        if sentences is not None:
+            # sentenses_index = [{"begin": item["begin"]*self.sample_rate, "end": item["end"]*self.sample_rate} for item in sentences if item["avg_cost"] <= max_do_render_avg_cost]
             sentenses_index = []
             sentenses_skiped = []
-            for item in sentenses:
+            for item in sentences:
                 if item["avg_cost"] > 0 and item["avg_cost"] <= max_do_render_avg_cost:
                     sentenses_index.append({"begin": item["begin"]*self.sample_rate, "end": item["end"]*self.sample_rate})
                 else:
@@ -1301,7 +1373,7 @@ class Pipeline:
             
             for item in output:
                 render_out_status_current = {}
-                if sentenses is not None:
+                if sentences is not None:
                     render_out_status_current["override_segments"] = []
                 current_shift = item[1] + f0_delta
                 if current_shift in res_map:
@@ -1314,7 +1386,7 @@ class Pipeline:
                         current_shift,
                         spk_wave_path if spk_wave_path else ori_audio
                     )
-                if sentenses is not None:
+                if sentences is not None:
                     for seg in complement_segments:
                         b_new, e_new = self.copy_segment_inplace(ori_audio_shifted, res, self.sample_rate, seg["begin"], seg["end"])
                         render_out_status_current["override_segments"].append({"begin": b_new, "end": e_new})
@@ -1359,9 +1431,11 @@ def render(
         time_shift="auto",
         spk_wave_path=None,
         dtw_match="whisper",
+        sentences=None
     ):
     logger.info("call F0ReplacePipeline")
     detection_pitch_shift = 0
+    dtw_results = None
 
     processor = Processor()
     pipeline = Pipeline(
@@ -1371,12 +1445,14 @@ def render(
     if time_shift is not None:
         pipeline.time_shift(time_shift=="seg")
     if dtw_match is not None:
-        pipeline.full_vec_match(dtw_match)
+        avg_cost, dtw_results = pipeline.full_vec_match(dtw_match, sentences=sentences)
     if f0_compare is not None:
         detection_pitch_shift = pipeline.match_f0(method=f0_compare, available_note_ratio=available_note_ratio)
         logger.info("detected pitch_shift=%s", detection_pitch_shift)
         pipeline.apply_f0_delta_to_ref(detection_pitch_shift)
-    pipeline.render(output_path=out_wave_path, spk_wave_path=spk_wave_path, shift=shift)
+    pipeline.render(output_path=out_wave_path, spk_wave_path=spk_wave_path, shift=shift, sentences=dtw_results)
+    print("avg_cost:", avg_cost)
+    print("dtw_results:", dtw_results)
     return detection_pitch_shift
 
 if __name__== "__main__":
@@ -1390,4 +1466,20 @@ if __name__== "__main__":
         time_shift="seg",
         spk_wave_path=None,
         dtw_match="whisper",
+        sentences=[
+            [15.96, 18.36], 
+            [19.9, 21.98], 
+            [23.76, 27.92], 
+            [29.68, 31.43], 
+            [31.72, 35.16], 
+            [35.62, 38.82], 
+            [38.82, 39.08], 
+            [39.6, 43.37], 
+            [43.37, 44.7], 
+            [45.48, 49.01], 
+            [49.84, 54.01], 
+            [54.74, 58.01], 
+            [58.7, 62.41], 
+            [62.86, 65.4]
+        ]
     )

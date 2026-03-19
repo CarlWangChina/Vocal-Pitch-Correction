@@ -162,38 +162,55 @@ def worker_main(
                     start = time.perf_counter()
                     sentences = task.get("sentences")
                     max_do_f0_match_avg_cost = float(task.get("max_do_vec_match_avg_cost", auto_dtw_config.get(task["dtw_match"], {}).get("max_do_vec_match_avg_cost", 1)))
-                    if isinstance(sentences, list):
-                        logger.info(f"do vec match with {task['dtw_match']} and sentences: {len(sentences)}")
-                        if task.get("force_dtw", False):
-                            dtw_results = pipeline.do_vec_match_with_sentences(
-                                sentences,
-                                use_vector=task["dtw_match"], 
-                                max_do_f0_match_avg_cost=max_do_f0_match_avg_cost)
-                            dtw_status = True
-                        else:
-                            try:
-                                dtw_results = pipeline.do_vec_match_with_sentences(
-                                    sentences, 
-                                    use_vector=task["dtw_match"], 
-                                    max_do_f0_match_avg_cost=max_do_f0_match_avg_cost)
-                                dtw_status = True
-                            except Exception as e:
-                                logger.error(f"Error in do_vec_match: {e}")
-                                traceback.print_exc()
-                                dtw_status = False
+                    # if isinstance(sentences, list):
+                    #     logger.info(f"do vec match with {task['dtw_match']} and sentences: {len(sentences)}")
+                    #     if task.get("force_dtw", False):
+                    #         dtw_results = pipeline.do_vec_match_with_sentences(
+                    #             sentences,
+                    #             use_vector=task["dtw_match"], 
+                    #             max_do_f0_match_avg_cost=max_do_f0_match_avg_cost)
+                    #         dtw_status = True
+                    #     else:
+                    #         try:
+                    #             dtw_results = pipeline.do_vec_match_with_sentences(
+                    #                 sentences, 
+                    #                 use_vector=task["dtw_match"], 
+                    #                 max_do_f0_match_avg_cost=max_do_f0_match_avg_cost)
+                    #             dtw_status = True
+                    #         except Exception as e:
+                    #             logger.error(f"Error in do_vec_match: {e}")
+                    #             traceback.print_exc()
+                    #             dtw_status = False
+                    # else:
+                    #     logger.info(f"do vec match with {task['dtw_match']}")
+                    #     if task.get("force_dtw", False):
+                    #         avg_cost, dtw_results = pipeline.full_vec_match(task["dtw_match"])
+                    #         dtw_status = True
+                    #     else:
+                    #         try:
+                    #             avg_cost, dtw_results = pipeline.full_vec_match(task["dtw_match"])
+                    #             dtw_status = True
+                    #         except Exception as e:
+                    #             logger.error(f"Error in do_vec_match: {e}")
+                    #             traceback.print_exc()
+                    #             dtw_status = False
+                    
+                    if not isinstance(sentences, list):
+                        sentences = None
                     else:
-                        logger.info(f"do vec match with {task['dtw_match']}")
-                        if task.get("force_dtw", False):
-                            pipeline.full_vec_match(task["dtw_match"])
+                        sentences = [[float(item[0]), float(item[1])] for item in sentences]
+                    logger.info(f"do vec match with {task['dtw_match']}")
+                    if task.get("force_dtw", False):
+                        avg_cost, dtw_results = pipeline.full_vec_match(task["dtw_match"], sentences=sentences)
+                        dtw_status = True
+                    else:
+                        try:
+                            avg_cost, dtw_results = pipeline.full_vec_match(task["dtw_match"], sentences=sentences)
                             dtw_status = True
-                        else:
-                            try:
-                                pipeline.full_vec_match(task["dtw_match"])
-                                dtw_status = True
-                            except Exception as e:
-                                logger.error(f"Error in do_vec_match: {e}")
-                                traceback.print_exc()
-                                dtw_status = False
+                        except Exception as e:
+                            logger.error(f"Error in do_vec_match: {e}")
+                            traceback.print_exc()
+                            dtw_status = False
                     process_time["vec_match"] = time.perf_counter() - start
 
                 max_do_render_avg_cost = float(task.get("max_do_render_avg_cost", auto_dtw_config.get(task["dtw_match"], {}).get("max_do_render_avg_cost", 1)))
@@ -214,7 +231,7 @@ def worker_main(
                         render_results = pipeline.render_multi_shift(
                             output=outputs, 
                             spk_wave_path=task.get("spk_wave_path"), 
-                            sentenses=dtw_results,
+                            sentences=dtw_results,
                             max_do_render_avg_cost=max_do_render_avg_cost,
                         detection_pitch_shift=detection_pitch_shift)
                     else:
@@ -224,7 +241,7 @@ def worker_main(
                         output_path=task["out_wave_path"], 
                         spk_wave_path=task.get("spk_wave_path"), 
                         shift=int(task.get("shift", 0)), 
-                        sentenses=dtw_results,
+                        sentences=dtw_results,
                         max_do_render_avg_cost=max_do_render_avg_cost,
                         detection_pitch_shift=detection_pitch_shift)
                 process_time["render"] = time.perf_counter() - start
@@ -241,6 +258,7 @@ def worker_main(
                     "f0_median": pipeline.f0_median,
                     "dtw_status": dtw_status,
                     "dtw_results": dtw_results,
+                    "dtw_avg_cost": avg_cost if dtw_status else None,
                     "render_results": render_results,
                     "max_do_f0_match_avg_cost": max_do_f0_match_avg_cost,
                     "max_do_render_avg_cost": max_do_render_avg_cost,

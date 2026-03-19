@@ -118,51 +118,126 @@ def get_dtw_vec_fast(
     ref_tensor,
     max_shift_sec=3,
     frame_hop_sec=0.02,
-    return_avg_cost=False
+    return_avg_cost=False,
+    segments=None
 ):
-    # ---- 1. 降精度（关键）----
+    # ---------------------------------
+    # 1. 复制数据 + 降精度（不修改原数据）
+    # ---------------------------------
     wav = wav_tensor.astype(np.float32, copy=True)
     ref = ref_tensor.astype(np.float32, copy=True)
 
-    # ---- 2. 归一化（cosine优化）----
-    # cosine = dot / (||x|| ||y||)
-    # 归一化后 → cosine = dot
+    # ---------------------------------
+    # 2. 归一化（用于快速 cosine）
+    # ---------------------------------
     wav /= np.linalg.norm(wav, axis=1, keepdims=True) + 1e-8
     ref /= np.linalg.norm(ref, axis=1, keepdims=True) + 1e-8
 
-    # ---- 3. 预计算距离矩阵（核心优化）----
-    # cosine distance = 1 - dot
-    C = 1.0 - np.dot(wav, ref.T)   # (N, M)
+    # ---------------------------------
+    # 3. 计算 cosine 距离矩阵
+    # ---------------------------------
+    C = 1.0 - np.dot(wav, ref.T)   # shape: (N, M)
 
-    # ---- 4. band限制 ----
+    # ---------------------------------
+    # 4. 计算 DTW band 限制
+    # ---------------------------------
     max_shift_frames = int(max_shift_sec / frame_hop_sec)
     N, M = C.shape
     max_shift_frames = max(max_shift_frames, abs(N - M))
 
-    # ---- 5. DTW（直接用C）----
+    # ---------------------------------
+    # 5. 执行 DTW
+    # ---------------------------------
     D, wp = librosa.sequence.dtw(
         C=C,
         global_constraints=True,
         band_rad=max_shift_frames
     )
 
-    # ---- 6. 路径处理----
-    wav_time_map = np.full(N, -1, dtype=np.int32)
-
+    # 路径从起点开始
     wp = wp[::-1]
+
+    # ---------------------------------
+    # 6. 生成 wav -> ref 映射
+    # ---------------------------------
+    wav_time_map = np.full(N, -1, dtype=np.int32)
 
     for i, j in wp:
         if wav_time_map[i] == -1:
             wav_time_map[i] = j
 
-    # forward fill（优化成向量版）
-    mask = wav_time_map == -1
-    idx = np.where(~mask, np.arange(N), 0)
-    np.maximum.accumulate(idx, out=idx)
-    wav_time_map = wav_time_map[idx]
+    # forward fill
+    last = 0
+    for i in range(N):
+        if wav_time_map[i] == -1:
+            wav_time_map[i] = last
+        else:
+            last = wav_time_map[i]
 
+    # ---------------------------------
+    # 7. 计算整体平均 cost
+    # ---------------------------------
+    avg_cost = float(D[-1, -1] / len(wp))
+
+    # ---------------------------------
+    # 8. 计算区间 cost
+    # ---------------------------------
+    segment_costs = None
+
+    if segments is not None:
+
+        seg_frames = []
+
+        # ---- 秒 → 帧，并处理非法区间 ----
+        for b, e in segments:
+
+            # begin > end 自动修正
+            if b > e:
+                b, e = e, b
+
+            bf = int(b / frame_hop_sec)
+            ef = int(e / frame_hop_sec)
+
+            # clamp 到合法范围
+            bf = max(0, bf)
+            ef = min(N - 1, ef)
+
+            if bf > ef:
+                seg_frames.append(None)
+            else:
+                seg_frames.append((bf, ef))
+
+        # 初始化
+        seg_sum = [0.0] * len(seg_frames)
+        seg_cnt = [0] * len(seg_frames)
+
+        # 遍历 DTW 路径
+        for i, j in wp:
+
+            cost = float(C[i, j])   # 单步 cost（不是累计 cost）
+
+            for k, seg in enumerate(seg_frames):
+
+                if seg is None:
+                    continue
+
+                b, e = seg
+
+                if b <= i <= e:
+                    seg_sum[k] += cost
+                    seg_cnt[k] += 1
+
+        # ---- 生成结果（没有匹配返回 -1）----
+        segment_costs = [
+            float(seg_sum[k] / seg_cnt[k]) if seg_cnt[k] > 0 else -1.0
+            for k in range(len(seg_frames))
+        ]
+
+    # ---------------------------------
+    # 9. 返回结果（FastAPI 安全）
+    # ---------------------------------
     if return_avg_cost:
-        avg_cost = D[-1, -1] / len(wp)
-        return wav_time_map.tolist(), avg_cost
+        return wav_time_map.tolist(), avg_cost, segment_costs
     else:
-        return wav_time_map.tolist()
+        return wav_time_map.tolist(), segment_costs
+
