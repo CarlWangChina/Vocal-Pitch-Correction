@@ -148,6 +148,11 @@ def worker_main(
                 process_time["init"] = time.perf_counter() - start
 
                 if task.get("time_shift") in ["seg", "all"]:
+                    start = time.perf_counter()
+                    pipeline.get_ori_f0()
+                    pipeline.get_ref_f0()
+                    process_time["compute_f0_for_time_shift"] = time.perf_counter() - start
+                    
                     logger.info(f"do time shift with {task['time_shift']}")
                     start = time.perf_counter()
                     pipeline.time_shift(task["time_shift"]=="seg")

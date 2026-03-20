@@ -26,6 +26,12 @@ import samoye.pitch.inference
 import samoye.hubert.inference
 import samoye.whisper_svc.inference
 import samoye.svc_inference
+from samoye.feature_retrieval import (
+    IRetrieval,
+    DummyRetrieval,
+    FaissIndexRetrieval,
+    load_retrieve_index,
+)
 import crepe
 
 class Processor:
@@ -197,6 +203,7 @@ class Processor:
         logger.info("f0 shape: %s max: %s min: %s", pitch.shape, pitch.max(), pitch.min())
         return pitch
     
+    @torch.inference_mode()    
     def compute_f0_with_time(self, audio, sr):
         pitch = self.compute_f0(audio, sr)
         # print(pitch.shape)
@@ -212,116 +219,142 @@ class Processor:
         
         return res
     
+    @torch.inference_mode()    
     def generate_batch(self, ppg, pit, vec, shift_list, spk):
-        # ppg是whisper, pit是crepe, vec是hubert
 
-        ppg = np.repeat(ppg, 2, 0)  # 320 PPG -> 160 * 2
-        ppg = torch.FloatTensor(ppg)
-        # ppg = torch.zeros_like(ppg)
+        device = self.device
 
-        vec = np.repeat(vec, 2, 0)  # 320 PPG -> 160 * 2
-        vec = torch.FloatTensor(vec)
-        # vec = torch.zeros_like(vec)
+        # ====== 1. 特征直接转 tensor ======
+        if not torch.is_tensor(ppg):
+            ppg = torch.from_numpy(ppg)
+        if not torch.is_tensor(vec):
+            vec = torch.from_numpy(vec)
+
+        ppg = ppg.to(device).float()
+        vec = vec.to(device).float()
+
+        # ====== 2. 在 GPU 上 repeat ======
+        ppg = ppg.repeat_interleave(2, dim=0)
+        vec = vec.repeat_interleave(2, dim=0)
+
+        # ====== 3. pitch 批量 shift ======
+        pit_local = torch.tensor([item[1] for item in pit], device=device).float()
 
         pitch_list = []
         for shift in shift_list:
-            print("pitch shift: ", shift)
-            pit_local = [item[1] for item in pit]
             if shift == 0:
-                pass
+                pitch_list.append(pit_local)
             else:
-                pit_local = np.array(pit_local)
-                source = pit_local[pit_local > 0]
-                source_ave = source.mean()
-                source_min = source.min()
-                source_max = source.max()
-                print(
-                    f"source pitch statics: mean={source_ave:0.1f}, \
-                        min={source_min:0.1f}, max={source_max:0.1f}"
-                )
-                shift = 2 ** (shift / 12)
-                pit_local = pit_local * shift
-            pitch_list.append(pit_local)
+                ratio = 2 ** (shift / 12)
+                pitch_list.append(pit_local * ratio)
 
-        pit = torch.FloatTensor(np.stack(pitch_list))
+        pit = torch.stack(pitch_list, dim=0)
 
-        # out_audio = samoye.svc_inference.svc_infer(
-        #     self.samoye_model, 
-        #     self.samoye_retrieval, 
-        #     spk_wav_path,
-        #     pit,
-        #     ppg,
-        #     vec,
-        #     self.samoye_config, 
-        #     self.device)
+        # ====== 4. 推理 ======
         out_audio = self.svc_infer_batch(spk, pit, ppg, vec)
         return out_audio
-    
+
+    @torch.inference_mode()    
     def svc_infer_batch(self, spk, pit, ppg, vec):
-        batch_size = pit.size()[0]
-        len_pit = pit.size()[1]
-        len_vec = vec.size()[0]
-        len_ppg = ppg.size()[0]
-        len_min = min(len_pit, len_vec)
-        len_min = min(len_min, len_ppg)
-        pit = pit[:, :len_min]
-        vec = vec[:len_min, :]
-        ppg = ppg[:len_min, :]
+
+        device = self.device
 
         with torch.no_grad():
-            source = pit.to(self.device)
-            source = self.samoye_model.pitch2source(source)
-            pitwav = self.samoye_model.source2wav(source)
-            # write("svc_out_pit.wav", hp.data.sampling_rate, pitwav)
+
+            # =========================
+            # 1. 长度对齐
+            # =========================
+            len_min = min(pit.size(1), vec.size(0), ppg.size(0))
+
+            pit = pit[:, :len_min].to(device)
+            vec = vec[:len_min].to(device)
+            ppg = ppg[:len_min].to(device)
+            spk = spk.to(device)
+
+            batch_size = pit.size(0)
+
+            # =========================
+            # 2. retrieval 只做一次
+            # =========================
+            if not isinstance(self.samoye_retrieval, DummyRetrieval):
+
+                ppg = self.samoye_retrieval.retriv_whisper(ppg)
+                vec = self.samoye_retrieval.retriv_hubert(vec)
+
+            ppg = ppg.to(device)
+            vec = vec.to(device)
+
+            # =========================
+            # 3. 预计算 source（避免 chunk 重复算）
+            # =========================
+            source = self.samoye_model.pitch2source(pit)
 
             hop_size = self.samoye_config.data.hop_length
+
+            # =========================
+            # 4. 推理参数
+            # =========================
             all_frame = len_min
             hop_frame = 10
-            out_chunk = 2500  # 25 S
+            out_chunk = 2500
             out_index = 0
+
+            # tensor 形式缓存输出（比 list.extend 快很多）
             out_audio = [[] for _ in range(batch_size)]
 
+            # =========================
+            # 5. chunk 推理
+            # =========================
             while out_index < all_frame:
 
-                if out_index == 0:  # start frame
+                if out_index == 0:
                     cut_s = 0
                     cut_s_out = 0
                 else:
                     cut_s = out_index - hop_frame
                     cut_s_out = hop_frame * hop_size
 
-                if out_index + out_chunk + hop_frame > all_frame:  # end frame
+                if out_index + out_chunk + hop_frame > all_frame:
                     cut_e = all_frame
                     cut_e_out = -1
                 else:
                     cut_e = out_index + out_chunk + hop_frame
-                    cut_e_out = -1 * hop_frame * hop_size
+                    cut_e_out = -hop_frame * hop_size
 
-                sub_ppg = self.samoye_retrieval.retriv_whisper(ppg[cut_s:cut_e, :])
-                sub_vec = self.samoye_retrieval.retriv_hubert(vec[cut_s:cut_e, :])
-                sub_ppg = sub_ppg.unsqueeze(0).to(self.device)
-                sub_vec = sub_vec.unsqueeze(0).to(self.device)
-                sub_pit = pit[:, cut_s:cut_e].to(self.device)
-                sub_len = torch.LongTensor([cut_e - cut_s]).to(self.device)
-                sub_har = source[:, :, cut_s * hop_size : cut_e * hop_size].to(self.device)
+                # ===== 特征切片（不再 retrieval、不再 to(device)）
+                sub_ppg = ppg[cut_s:cut_e].unsqueeze(0)
+                sub_vec = vec[cut_s:cut_e].unsqueeze(0)
 
-                sub_ppg = sub_ppg.expand(batch_size, sub_ppg.shape[1], sub_ppg.shape[2])
-                sub_vec = sub_vec.expand(batch_size, sub_vec.shape[1], sub_vec.shape[2])
-                spk = spk.expand(batch_size, spk.shape[1])
+                sub_ppg = sub_ppg.expand(batch_size, -1, -1)
+                sub_vec = sub_vec.expand(batch_size, -1, -1)
 
+                sub_pit = pit[:, cut_s:cut_e]
+
+                sub_len = torch.LongTensor([cut_e - cut_s]).to(device)
+
+                sub_har = source[:, :, cut_s * hop_size : cut_e * hop_size]
+
+                # ===== 推理
                 sub_out = self.samoye_model.inference(
                     sub_ppg, sub_vec, sub_pit, spk, sub_len, sub_har
                 )
 
-                for i in range(batch_size):
-                    sub_out_batch = sub_out[i, 0].data.cpu().detach().numpy()
-                    sub_out_batch = sub_out_batch[cut_s_out:cut_e_out]
-                    out_audio[i].extend(sub_out_batch)
-                out_index = out_index + out_chunk
+                # ===== 只在这里回 CPU
+                sub_out = sub_out[:, 0].cpu()
 
-            out_audio = [np.asarray(item) for item in out_audio]
+                for i in range(batch_size):
+                    out_audio[i].append(sub_out[i][cut_s_out:cut_e_out])
+
+                out_index += out_chunk
+
+            # =========================
+            # 6. 最终拼接
+            # =========================
+            out_audio = [torch.cat(item).numpy() for item in out_audio]
+
         return out_audio
 
+    @torch.inference_mode()    
     def generate(self, ppg, pit, vec, shift, spk):
         # ppg是whisper, pit是crepe, vec是hubert
         spk_wav_path = [spk]
@@ -364,6 +397,7 @@ class Processor:
         out_audio = self.svc_infer(spk_wav_path, pit, ppg, vec)
         return out_audio
     
+    @torch.inference_mode()    
     def svc_infer(self, spk_wav_path, pit, ppg, vec):
         len_pit = pit.size()[0]
         len_vec = vec.size()[0]
