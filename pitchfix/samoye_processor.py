@@ -64,76 +64,112 @@ class Processor:
             audio = librosa.resample(audio, orig_sr=ori_sr, target_sr=target_sr)
         return audio
     
-    # 计算whisper
-    def compute_whisper(self, audio, sr):
+    # 计算 whisper
+    @torch.inference_mode()
+    def compute_whisper(self, audio, sr, return_numpy=True):
         audio = self.preprocess_audio(audio, sr)
         audln = audio.shape[0]
-        ppg_a = []
+
+        ppg_list = []
         idx_s = 0
+
         while (idx_s + 15 * 16000 < audln):
             short = audio[idx_s:idx_s + 15 * 16000]
-            idx_s = idx_s + 15 * 16000
+            idx_s += 15 * 16000
+
             ppgln = 15 * 16000 // 320
-            # short = pad_or_trim(short)
-            if not (self.device == "cpu"):
+
+            if self.device != "cpu":
                 short = short.astype(np.float32)
+
             mel = samoye.whisper_svc.inference.log_mel_spectrogram(short).to(self.device)
-            if not (self.device == "cpu"):
+
+            if self.device != "cpu":
                 mel = mel.half()
+
             with torch.no_grad():
                 mel = mel + torch.randn_like(mel) * 0.1
                 ppg = self.whisper.encoder(mel.unsqueeze(0))
-                ppg = ppg.view(-1, ppg.shape[-1]).data.cpu().float().numpy()
-                ppg = ppg[:ppgln,]  # [length, dim=1024]
-                ppg_a.extend(ppg)
-        if (idx_s < audln):
+                ppg = ppg.view(-1, ppg.shape[-1])[:ppgln]   # 保持 tensor
+                ppg_list.append(ppg)
+
+        if idx_s < audln:
             short = audio[idx_s:audln]
             ppgln = (audln - idx_s) // 320
-            # short = pad_or_trim(short)
-            if not (self.device == "cpu"):
+
+            if self.device != "cpu":
                 short = short.astype(np.float32)
+
             mel = samoye.whisper_svc.inference.log_mel_spectrogram(short).to(self.device)
-            if not (self.device == "cpu"):
+
+            if self.device != "cpu":
                 mel = mel.half()
+
             with torch.no_grad():
                 mel = mel + torch.randn_like(mel) * 0.1
                 ppg = self.whisper.encoder(mel.unsqueeze(0))
-                ppg = ppg.view(-1, ppg.shape[-1]).data.cpu().float().numpy()
-                ppg = ppg[:ppgln,]  # [length, dim=1024]
-                ppg_a.extend(ppg)
-        return np.array(ppg_a)
-    
-    # 计算hubert
-    def compute_hubert(self, audio, sr):
+                ppg = ppg.view(-1, ppg.shape[-1])[:ppgln]
+                ppg_list.append(ppg)
+
+        # 在 GPU 上拼接
+        if len(ppg_list) == 0:
+            return None
+
+        ppg_all = torch.cat(ppg_list, dim=0)
+
+        if return_numpy:
+            return ppg_all.cpu().float().numpy()
+        else:
+            return ppg_all
+
+    # 计算 hubert
+    @torch.inference_mode()
+    def compute_hubert(self, audio, sr, return_numpy=True):
         audio = self.preprocess_audio(audio, sr)
         audln = audio.shape[0]
-        
-        vec_a = []
+
+        vec_list = []
         idx_s = 0
+
         while (idx_s + 20 * 16000 < audln):
             feats = audio[idx_s:idx_s + 20 * 16000]
+            idx_s += 20 * 16000
+
             feats = torch.from_numpy(feats).to(self.device)
             feats = feats[None, None, :]
-            if not (self.device == "cpu"):
+
+            if self.device != "cpu":
                 feats = feats.half()
+
             with torch.no_grad():
                 vec = self.hubert.units(feats)
-                vec = vec.view(-1, vec.shape[-1]).data.cpu().float().numpy()
-                vec_a.extend(vec)
-            idx_s = idx_s + 20 * 16000
-        if (idx_s < audln):
+                vec = vec.view(-1, vec.shape[-1])
+                vec_list.append(vec)
+
+        if idx_s < audln:
             feats = audio[idx_s:audln]
             feats = torch.from_numpy(feats).to(self.device)
             feats = feats[None, None, :]
-            if not (self.device == "cpu"):
+
+            if self.device != "cpu":
                 feats = feats.half()
+
             with torch.no_grad():
                 vec = self.hubert.units(feats)
-                vec = vec.view(-1, vec.shape[-1]).data.cpu().float().numpy()
-                # print(vec.shape)   # [length, dim=256] hop=320
-                vec_a.extend(vec)
-        return np.array(vec_a)
+                vec = vec.view(-1, vec.shape[-1])
+                vec_list.append(vec)
+
+        if len(vec_list) == 0:
+            return None
+
+        vec_all = torch.cat(vec_list, dim=0)
+
+        if return_numpy:
+            return vec_all.cpu().float().numpy()
+        else:
+            return vec_all
     
+    @torch.inference_mode()
     def compute_f0(self, audio, sr):
         audio = self.preprocess_audio(audio, sr)
         audio = torch.tensor(np.copy(audio).astype(np.float32))[None]
