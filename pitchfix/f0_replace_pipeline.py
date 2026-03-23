@@ -7,7 +7,7 @@ import tempfile
 import math
 import soundfile
 import bisect
-from utils import do_samoye, audio_sync_normalize, loudness_match_ola, best_shift
+from utils import do_samoye, audio_sync_normalize, loudness_match_ola, best_shift, compute_window_volume
 from sklearn.cluster import KMeans
 import numpy as np
 import matplotlib.pyplot as plt
@@ -843,6 +843,39 @@ class Pipeline:
                 if sentences_sec[0][0] > 0.5:
                     sentences_sec[0][0] -= 0.5
                 sentences_sec[-1][1] += 0.5
+
+            # 继续扩展直到遇到静音或者另一个区间，保证覆盖整个句子
+            win_sec = 0.2
+            silence_threshold = -40
+
+            vol = compute_window_volume(self.get_audio_ori(), self.sample_rate, win_sec)
+            is_voice = vol > silence_threshold
+
+            for i in range(len(sentences_sec)):
+                begin_sec, end_sec = sentences_sec[i]
+
+                begin_idx = int(begin_sec / win_sec)
+                end_idx = int(end_sec / win_sec)
+
+                # ---------- 向左扩展 ----------
+                left_limit = 0 if i == 0 else int(sentences_sec[i-1][1] / win_sec)
+
+                while begin_idx > left_limit and begin_idx > 0:
+                    if not is_voice[begin_idx - 1]:
+                        break
+                    begin_idx -= 1
+
+                # ---------- 向右扩展 ----------
+                right_limit = len(is_voice) - 1 if i == len(sentences_sec)-1 else int(sentences_sec[i+1][0] / win_sec)
+
+                while end_idx < right_limit:
+                    if not is_voice[end_idx]:
+                        break
+                    end_idx += 1
+
+                # 写回时间
+                sentences_sec[i][0] = begin_idx * win_sec
+                sentences_sec[i][1] = end_idx * win_sec
             
             sentences = sentences_sec
 

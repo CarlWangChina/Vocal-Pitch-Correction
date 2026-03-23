@@ -8,6 +8,7 @@ from difflib import SequenceMatcher
 import pyloudnorm as pyln
 import soundfile
 from typing import List
+import scipy.signal as signal
 
 CURRENT_PATH = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.append(CURRENT_PATH)
@@ -214,3 +215,97 @@ def best_shift(a: List[float], b: List[float]) -> float:
     d.sort()
     n = len(d)
     return d[n // 2]
+
+def k_weighting_filter(sr):
+    """
+    返回 LUFS 使用的 K-weighting 滤波器
+    """
+
+    # 高通（去掉低频）
+    f0 = 60.0
+    Q = 0.5
+    b_hp, a_hp = signal.iirfilter(
+        2,
+        f0 / (sr / 2),
+        btype="highpass",
+        ftype="butter"
+    )
+
+    # 高频提升（模拟人耳敏感区）
+    f1 = 1681.974
+    Q = 0.707
+    gain = 4.0
+
+    b_peak, a_peak = signal.iirpeak(f1 / (sr / 2), Q)
+    b_peak *= gain
+
+    return (b_hp, a_hp), (b_peak, a_peak)
+
+def compute_window_volume(audio, sr, window_sec=0.1):
+    """
+    返回类似 LUFS 的短时响度曲线
+    """
+
+    # 1. 频率加权
+    (b1, a1), (b2, a2) = k_weighting_filter(sr)
+
+    audio = signal.lfilter(b1, a1, audio)
+    audio = signal.lfilter(b2, a2, audio)
+
+    # 2. 分窗口
+    win = int(window_sec * sr)
+    n = len(audio) // win
+
+    lufs = np.zeros(n, dtype=np.float32)
+
+    for i in range(n):
+        seg = audio[i * win:(i + 1) * win]
+
+        # LUFS 核心：能量 -> 对数
+        energy = np.mean(seg ** 2)
+
+        if energy < 1e-12:
+            lufs[i] = -80.0
+        else:
+            lufs[i] = -0.691 + 10 * np.log10(energy)
+
+    return lufs
+
+# def compute_window_volume(audio: np.ndarray, sr: int, window_sec: float) -> np.ndarray:
+#     """
+#     计算单通道音频每个窗口的音量（RMS）
+
+#     参数
+#     ----------
+#     audio : np.ndarray
+#         单通道音频（float32 / float64）
+#     sr : int
+#         采样率
+#     window_sec : float
+#         窗口长度（单位：秒）
+
+#     返回
+#     ----------
+#     np.ndarray
+#         每个窗口的音量数组
+#     """
+
+#     if audio.ndim != 1:
+#         raise ValueError("audio 必须是单通道 numpy 数组")
+
+#     window_size = int(sr * window_sec)
+#     if window_size <= 0:
+#         raise ValueError("window_sec 太小")
+
+#     num_windows = len(audio) // window_size
+#     volumes = np.zeros(num_windows, dtype=np.float32)
+
+#     for i in range(num_windows):
+#         start = i * window_size
+#         end = start + window_size
+#         segment = audio[start:end]
+
+#         # RMS 音量
+#         volumes[i] = np.sqrt(np.mean(segment ** 2))
+
+#     return volumes
