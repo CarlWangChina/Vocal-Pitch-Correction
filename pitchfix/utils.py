@@ -144,7 +144,8 @@ def loudness_match_ola_lufs(
     audio_a: np.ndarray,
     audio_b: np.ndarray,
     sr: int,
-    seg_len: int = 65536
+    seg_len: int = 65536,
+    max_gain_db: float = 30.0,
 ) -> np.ndarray:
     """
     audio_a: 被修改音频 (float32/float64, mono)

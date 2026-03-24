@@ -96,7 +96,7 @@ class Processor:
             with torch.no_grad():
                 mel = mel + torch.randn_like(mel) * 0.1
                 ppg = self.whisper.encoder(mel.unsqueeze(0))
-                ppg = ppg.view(-1, ppg.shape[-1])[:ppgln]   # 保持 tensor
+                ppg = ppg.view(ppg.shape[1], ppg.shape[2])[:ppgln]   # 保持 tensor
                 ppg_list.append(ppg)
 
         if idx_s < audln:
@@ -114,7 +114,7 @@ class Processor:
             with torch.no_grad():
                 mel = mel + torch.randn_like(mel) * 0.1
                 ppg = self.whisper.encoder(mel.unsqueeze(0))
-                ppg = ppg.view(-1, ppg.shape[-1])[:ppgln]
+                ppg = ppg.view(ppg.shape[1], ppg.shape[2])[:ppgln]
                 ppg_list.append(ppg)
 
         # 在 GPU 上拼接
@@ -149,7 +149,7 @@ class Processor:
 
             with torch.no_grad():
                 vec = self.hubert.units(feats)
-                vec = vec.view(-1, vec.shape[-1])
+                vec = vec.view(vec.shape[1], vec.shape[2])
                 vec_list.append(vec)
 
         if idx_s < audln:
@@ -162,7 +162,7 @@ class Processor:
 
             with torch.no_grad():
                 vec = self.hubert.units(feats)
-                vec = vec.view(-1, vec.shape[-1])
+                vec = vec.view(vec.shape[1], vec.shape[2])
                 vec_list.append(vec)
 
         if len(vec_list) == 0:
