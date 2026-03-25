@@ -3,6 +3,9 @@ import torchaudio
 from typing import Callable, List
 import torch.nn.functional as F
 import warnings
+import numpy as np
+import onnxruntime
+import pandas as pd
 
 languages = ['ru', 'en', 'de', 'es']
 
@@ -10,9 +13,6 @@ languages = ['ru', 'en', 'de', 'es']
 class OnnxWrapper():
 
     def __init__(self, path, force_onnx_cpu=False):
-        import numpy as np
-        global np
-        import onnxruntime
 
         opts = onnxruntime.SessionOptions()
         opts.inter_op_num_threads = 1
@@ -99,7 +99,6 @@ class Validator():
         self.onnx = True if url.endswith('.onnx') else False
         torch.hub.download_url_to_file(url, 'inf.model')
         if self.onnx:
-            import onnxruntime
             if force_onnx_cpu and 'CPUExecutionProvider' in onnxruntime.get_available_providers():
                 self.model = onnxruntime.InferenceSession('inf.model', providers=['CPUExecutionProvider'])
             else:
@@ -152,7 +151,6 @@ def init_jit_model(model_path: str,
 
 
 def make_visualization(probs, step):
-    import pandas as pd
     pd.DataFrame({'probs': probs},
                  index=[x * step for x in range(len(probs))]).plot(figsize=(16, 8),
                  kind='area', ylim=[0, 1.05], xlim=[0, len(probs) * step],

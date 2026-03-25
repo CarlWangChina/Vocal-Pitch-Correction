@@ -55,7 +55,7 @@ def do_samoye(wave_path, ref_path, out_path, ppg_path=None, vec_path=None, pit_p
 
         subprocess.run([sys.executable, os.path.join(SAMOYE_PATH, "svc_inference.py"),
                         "--config", os.path.join(SAMOYE_PATH, "configs", "sovits_spk_1700h.yaml"),
-                        "--model", os.path.join(SAMOYE_PATH, "sovits_spk_1700h_0020.pt"),
+                        "--model", os.path.join(SAMOYE_PATH, "vits_pretrain", "sovits_spk_1700h_0020.pt"),
                         "--spk", ref_path,
                         "--wave", wave_path,
                         "--out_file", out_path,

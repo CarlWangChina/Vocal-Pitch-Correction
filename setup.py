@@ -1,33 +1,84 @@
-from setuptools import setup
+from setuptools import setup, Extension
 from Cython.Build import cythonize
 from pathlib import Path
 
-# 只编译 pitchfix 目录下的 python 文件
-py_files = []
+modules = []
+
+# ========= 自动检测 dataclass 文件 =========
+
+def contains_dataclass(file):
+    text = file.read_text(encoding="utf-8", errors="ignore")
+    return "@dataclass" in text
+
+# ========= 编译 pitchfix =========
+
+exclude_pitchfix = {
+    "f0_replace_server.py",
+    "server.py",
+    "test_client.py",
+    "predict_client.py",
+    "__init__.py"
+}
 
 for p in Path("pitchfix").glob("*.py"):
-    name = p.name
-    
-    # 入口文件和测试文件不编译
-    if name in [
-        "f0_replace_server.py",
-        "server.py",
-        "test_client.py",
-        "predict_client.py",
-        "__init__.py"
-    ]:
+    if p.name in exclude_pitchfix:
         continue
-    
-    py_files.append(str(p))
+
+    modules.append(
+        Extension(
+            f"pitchfix.{p.stem}",
+            [str(p)],
+            extra_compile_args=[
+                "-O3",
+                "-march=native",
+                "-ffast-math",
+                "-funroll-loops"
+            ],
+        )
+    )
+
+# ========= 编译 samoye（自动跳过 dataclass 文件）=========
+
+targets = [
+    "samoye/pitch/pitch/core",
+    "samoye/crepe/crepe",
+    "samoye/feature_retrieval/feature_retrieval",
+    "samoye/vad/vad"
+]
+
+for folder in targets:
+    for p in Path(folder).rglob("*.py"):
+
+        if p.name == "__init__.py":
+            continue
+
+        if contains_dataclass(p):
+            continue
+
+        module_name = ".".join(p.with_suffix("").parts)
+
+        modules.append(
+            Extension(
+                module_name,
+                [str(p)],
+                extra_compile_args=[
+                    "-O3",
+                    "-march=native",
+                    "-ffast-math",
+                    "-funroll-loops"
+                ],
+            )
+        )
 
 setup(
-    name="pitchfix_cython",
+    name="pitchfix_fast",
     ext_modules=cythonize(
-        py_files,
+        modules,
         compiler_directives={
             "language_level": 3,
             "boundscheck": False,
-            "wraparound": False
+            "wraparound": False,
+            "cdivision": True,
         }
     ),
     zip_safe=False,

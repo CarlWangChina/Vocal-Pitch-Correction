@@ -17,6 +17,7 @@ from time_shift import optimal_shift_bounded
 from time_shift_inliers import max_inliers_shift_bounded
 from dtw import get_dtw_vec, get_dtw_vec_fast, dtw_upsample
 from contextlib import contextmanager
+from typing import List, Tuple
 import logging
 import torch
 import sys
@@ -644,10 +645,11 @@ class Pipeline:
 
         
         #处理首尾
-        if len(sentences_sec) > 0:
+        n = len(sentences_sec)
+        if n > 0:
             if sentences_sec[0][0] > 0.5:
                 sentences_sec[0][0] -= 0.5
-            sentences_sec[-1][1] += 0.5
+            sentences_sec[n - 1][1] += 0.5
 
         #开始匹配
         for sentence in sentences_sec:
@@ -839,36 +841,64 @@ class Pipeline:
                     sentences_sec[i+1][0] -= 0.5
             
             #处理首尾
-            if len(sentences_sec) > 0:
+            n = len(sentences_sec)
+            if n > 0:
                 if sentences_sec[0][0] > 0.5:
                     sentences_sec[0][0] -= 0.5
-                sentences_sec[-1][1] += 0.5
+                sentences_sec[n - 1][1] += 0.5
 
             # 继续扩展直到遇到静音或者另一个区间，保证覆盖整个句子
             win_sec = 0.2
             silence_threshold = -40
 
             vol = compute_window_volume(self.get_audio_ori(), self.sample_rate, win_sec)
+
+            n = len(vol)
+
             is_voice = vol > silence_threshold
 
+
             for i in range(len(sentences_sec)):
+
                 begin_sec, end_sec = sentences_sec[i]
 
+                # 转为索引
                 begin_idx = int(begin_sec / win_sec)
                 end_idx = int(end_sec / win_sec)
 
-                # ---------- 向左扩展 ----------
-                left_limit = 0 if i == 0 else int(sentences_sec[i-1][1] / win_sec)
+                # =========================
+                # 关键：边界裁剪
+                # =========================
+                begin_idx = max(0, min(begin_idx, n - 1))
+                end_idx   = max(0, min(end_idx, n - 1))
 
-                while begin_idx > left_limit and begin_idx > 0:
+                # ---------- 左边界 ----------
+                if i == 0:
+                    left_limit = 0
+                else:
+                    left_limit = int(sentences_sec[i-1][1] / win_sec)
+                    left_limit = max(0, min(left_limit, n - 1))
+
+                # 向左扩展
+                while begin_idx > left_limit:
+                    if begin_idx - 1 < 0:
+                        break
                     if not is_voice[begin_idx - 1]:
                         break
                     begin_idx -= 1
 
-                # ---------- 向右扩展 ----------
-                right_limit = len(is_voice) - 1 if i == len(sentences_sec)-1 else int(sentences_sec[i+1][0] / win_sec)
 
+                # ---------- 右边界 ----------
+                if i == len(sentences_sec) - 1:
+                    right_limit = n - 1
+                else:
+                    right_limit = int(sentences_sec[i+1][0] / win_sec)
+                    right_limit = max(0, min(right_limit, n - 1))
+
+                # 向右扩展
                 while end_idx < right_limit:
+                    if end_idx >= n:
+                        break
                     if not is_voice[end_idx]:
                         break
                     end_idx += 1
@@ -1072,7 +1102,7 @@ class Pipeline:
             max_do_render_avg_cost, 
             detection_pitch_shift)
     
-    def render_multi_shift(self, output:list[tuple[str, int]], 
+    def render_multi_shift(self, output:List[Tuple[str, int]], 
                            spk_wave_path=None, 
                            out_f0_image=None,
                            sentences=None, # 只处理这些句子，格式同do_vec_match_with_sentences的返回值

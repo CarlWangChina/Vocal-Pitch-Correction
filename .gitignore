@@ -15,3 +15,8 @@ ckpts/
 *.png
 *.out
 models/*
+*.c
+*.so
+*.o
+release_build/*
+build/*

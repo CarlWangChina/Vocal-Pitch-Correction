@@ -35,14 +35,14 @@ class FaissRetrievableFeatureIndex(FaissFeatureIndex[Index], abc.ABC):
     def __init__(self, index: T, ratio: float, n_nearest_vectors: int) -> None:
         super().__init__(index=index)
         if index.metric_type != self.supported_distance:
-            raise ValueError(f"index metric type {index.metric_type=} is unsupported {self.supported_distance=}")
+            raise ValueError(f"index metric type index.metric_type={index.metric_type} is unsupported self.supported_distance={self.supported_distance}")
 
         if 1 > n_nearest_vectors:
             raise ValueError("n-retrieval-vectors must be gte 1")
         self._n_nearest = n_nearest_vectors
 
         if 0 > ratio > 1:
-            raise ValueError(f"{ratio=} must be in rage (0, 1)")
+            raise ValueError(f"ratio={ratio} must be in rage (0, 1)")
         self._ratio = ratio
 
     @property

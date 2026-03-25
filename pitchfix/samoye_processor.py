@@ -50,7 +50,7 @@ class Processor:
                 self.samoye_config.data.segment_size // self.samoye_config.data.hop_length, 
                 self.samoye_config
             )
-        samoye.svc_inference.load_svc_model(os.path.join(SAMOYE_PATH, "sovits_spk_1700h_0020.pt"), self.samoye_model)
+        samoye.svc_inference.load_svc_model(os.path.join(SAMOYE_PATH, "vits_pretrain", "sovits_spk_1700h_0020.pt"), self.samoye_model)
         self.retrieval_config = SimpleNamespace(
             enable_retrieval = False)
         self.samoye_retrieval = samoye.svc_inference.create_retrival(self.retrieval_config)
