@@ -8,7 +8,7 @@ from vits import modules
 from vits.utils import f0_to_coarse
 from vits_decoder.generator import Generator
 from vits.modules_grl import SpeakerClassifier
-from prepare.preprocess_speaker import SpkEncoderHelper, SpkEncoderHelperWespeaker
+from prepare.preprocess_speaker import SpkEncoderHelper
 
 
 class TextEncoder(nn.Module):
@@ -239,8 +239,6 @@ class SynthesizerInfer(nn.Module):
         self.segment_size = segment_size
         if spk_encoder_helper == "inner":
             self.spk_encoder_helper = SpkEncoderHelper()
-        elif spk_encoder_helper == "wespeaker":
-            self.spk_encoder_helper = SpkEncoderHelperWespeaker()
         else:
             raise ValueError("Invalid spk_encoder_helper")
 

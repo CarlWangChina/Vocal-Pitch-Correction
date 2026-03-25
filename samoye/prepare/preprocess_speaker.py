@@ -15,7 +15,6 @@ from speaker.models.lstm import LSTMSpeakerEncoder
 from speaker.config import SpeakerEncoderConfig
 from speaker.utils.audio import AudioProcessor
 from speaker.infer import read_json
-import wespeaker
 
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -69,40 +68,6 @@ def extract_speaker_embeddings(
 
     with ThreadPool(concurrency) as pool:
         list(tqdm(pool.imap(bound_process_wav, wav_files), total=len(wav_files)))
-
-class WespeakerConverterModel(nn.Module):
-    def __init__(self):
-        super(WespeakerConverterModel, self).__init__()
-        self.fc1 = nn.Linear(256, 256)
-        self.fc2 = nn.Linear(256, 256)  # 输出需要是 (1, 256)，但在实际计算中我们只输出256个元素，后面需要reshape
-        self.relu = nn.ReLU()
-
-    def forward(self, x):
-        # x = self.fc1(x)
-        x = self.relu(self.fc1(x))
-        x = self.fc2(x)
-        return x
-    
-class SpkEncoderHelperWespeaker(nn.Module):
-    def __init__(self, root_path=None):
-        super(SpkEncoderHelperWespeaker, self).__init__()
-        self.converter = WespeakerConverterModel()
-        self.wes_model = wespeaker.load_model('chinese')
-        rootpath = os.path.dirname(CURRENT_DIR)
-        self.model_path =  os.path.join(rootpath, os.path.join("speaker_pretrain", "wespeaker2samoye_converter.pth"))
-        self.converter.load_state_dict(torch.load(self.model_path))
-    
-    def forward(self, wav_files, infer=False):
-        # infer wespeaker
-        wes_vec = []
-        with torch.no_grad():
-            for wav_file in wav_files:
-                wes_vec.append(self.wes_model.extract_embedding(wav_file))
-        wes_vec = torch.stack(wes_vec).to(next(self.converter.parameters()).device)
-        # convert to samoye
-        samoye_vec = self.converter(wes_vec)
-        # print(samoye_vec.shape)
-        return samoye_vec
 
 class SpkEncoderHelper(nn.Module):
     def __init__(self, root_path=None):
