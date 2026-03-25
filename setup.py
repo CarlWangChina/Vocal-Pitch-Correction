@@ -40,10 +40,9 @@ for p in Path("pitchfix").glob("*.py"):
 # ========= 编译 samoye（自动跳过 dataclass 文件）=========
 
 targets = [
-    "samoye/pitch/pitch/core",
-    "samoye/crepe/crepe",
-    "samoye/feature_retrieval/feature_retrieval",
-    "samoye/vad/vad"
+    "samoye/pitch/core",
+    "samoye/crepe",
+    "samoye/vad"
 ]
 
 for folder in targets:
