@@ -1,4 +1,11 @@
 # Vocal-Pitch-Correction
+
+启动：  
+`uvicorn pitchfix.f0_replace_server:app --host 0.0.0.0 --port 8000`
+
+结束：  
+`ps -t $(tty | sed 's#/dev/##') -o pid,cmd | grep uvicorn | grep -v grep | awk '{print $1}' | xargs -r kill -9`
+
 Vocal-Pitch-Correction
 
 
