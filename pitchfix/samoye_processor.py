@@ -210,7 +210,8 @@ class Processor:
             pitch_rmvpe = self.rmvpe_model.infer_from_audio(
                 audio.view(-1),
                 sample_rate=16000,
-                thred=0.01
+                thred=0.01,
+                use_viterbi=True
             )
 
             pitch_rmvpe = torch.nan_to_num(pitch_rmvpe, nan=0)

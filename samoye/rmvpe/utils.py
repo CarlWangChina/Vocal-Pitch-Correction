@@ -88,20 +88,29 @@ def to_local_average_cents(salience, center=None, thred=0.05):
     raise Exception("label should be either 1d or 2d ndarray")
 
 def to_viterbi_cents(salience, thred=0.05):
-    # Create viterbi transition matrix
     if not hasattr(to_viterbi_cents, 'transition'):
-        xx, yy = torch.meshgrid(range(N_CLASS), range(N_CLASS))  # noqa: F405
-        transition = torch.maximum(30 - abs(xx - yy), 0)
-        transition = transition / transition.sum(axis=1, keepdims=True)
+        device = salience.device
+
+        xx, yy = torch.meshgrid(
+            torch.arange(N_CLASS, device=device),
+            torch.arange(N_CLASS, device=device),
+            indexing="ij"
+        )
+
+        transition = (30 - torch.abs(xx - yy)).clamp(min=0)
+        transition = transition / transition.sum(dim=1, keepdim=True)
+
         to_viterbi_cents.transition = transition
 
-    # Convert to probability
     prob = salience.T
-    prob = prob / prob.sum(axis=0)    
+    prob = prob / prob.sum(dim=0)
 
-    # Perform viterbi decoding
-    path = librosa.sequence.viterbi(prob.detach().cpu().numpy(), to_viterbi_cents.transition).astype(np.int64)
+    path = librosa.sequence.viterbi(
+        prob.detach().cpu().numpy(),
+        to_viterbi_cents.transition.detach().cpu().numpy()
+    ).astype(np.int64)
 
-    return torch.Tensor([to_local_average_cents(salience[i, :], path[i], thred) for i in
-                     range(len(path))]).to(salience.device)
-                     
+    return torch.tensor(
+        [to_local_average_cents(salience[i, :], path[i], thred) for i in range(len(path))],
+        device=salience.device
+    )
