@@ -1090,7 +1090,8 @@ class Pipeline:
             out_f0_image=None, 
             sentences=None,
             max_do_render_avg_cost=1,
-            detection_pitch_shift=0):
+            detection_pitch_shift=0,
+            check_f0=False):
         assert isinstance(output_path, str)
         assert isinstance(shift, int)
         logger.info("rendering:output_path=%s", output_path)
@@ -1100,14 +1101,16 @@ class Pipeline:
             out_f0_image, 
             sentences, 
             max_do_render_avg_cost, 
-            detection_pitch_shift)
+            detection_pitch_shift,
+            check_f0=check_f0)
     
     def render_multi_shift(self, output:List[Tuple[str, int]], 
                            spk_wave_path=None, 
                            out_f0_image=None,
                            sentences=None, # 只处理这些句子，格式同do_vec_match_with_sentences的返回值
                            max_do_render_avg_cost=1,
-                           detection_pitch_shift=0):
+                           detection_pitch_shift=0,
+                           check_f0=False):
         result = {}
         if sentences is not None:
             # sentenses_index = [{"begin": item["begin"]*self.sample_rate, "end": item["end"]*self.sample_rate} for item in sentences if item["avg_cost"] <= max_do_render_avg_cost]
@@ -1147,38 +1150,42 @@ class Pipeline:
             lufs_avail = self.get_second_available_lufs()
             res_map = dict()
 
-            # 测试是否出现了倍频的情况
-            res_init = self.processor.generate_batch(
-                self.get_ori_whisper(),
-                target_f0,
-                self.get_ori_hubert(),
-                [0, -12],
-                spk
-            )
-            res_map[0] = res_init[0]
-            res_map[-12] = res_init[1]
+            f0_delta = 0
 
-            f0_ori = self.get_ori_f0()
-            f0_audio_shift_0 = self.processor.compute_f0_with_time(res_map[0], self.processor.samoye_config.data.sampling_rate)
-            f0_audio_shift_12 = self.processor.compute_f0_with_time(res_map[-12], self.processor.samoye_config.data.sampling_rate)
+            if check_f0:
+                # 测试是否出现了倍频的情况
+                res_init = self.processor.generate_batch(
+                    self.get_ori_whisper(),
+                    target_f0,
+                    self.get_ori_hubert(),
+                    [0, -12],
+                    spk
+                )
+                res_map[0] = res_init[0]
+                res_map[-12] = res_init[1]
 
-            L1_distance_shift_0 = 0
-            L1_distance_shift_12 = 0
+                f0_ori = self.get_ori_f0()
+                f0_audio_shift_0 = self.processor.compute_f0_with_time(res_map[0], self.processor.samoye_config.data.sampling_rate)
+                f0_audio_shift_12 = self.processor.compute_f0_with_time(res_map[-12], self.processor.samoye_config.data.sampling_rate)
 
-            for i in range(min(len(f0_ori), len(f0_audio_shift_0), len(f0_audio_shift_12))):
-                lufs_index = i//100
-                if lufs_index < len(lufs_avail) and lufs_avail[lufs_index]:
-                    f0_ori_value = math.log(f0_ori[i][1])/math.log(2)
-                    f0_audio_shift_0_value = math.log(f0_audio_shift_0[i][1])/math.log(2)
-                    f0_audio_shift_12_value = math.log(f0_audio_shift_12[i][1])/math.log(2)
-                    L1_distance_shift_0 += abs(f0_ori_value - f0_audio_shift_0_value)
-                    L1_distance_shift_12 += abs(f0_ori_value - f0_audio_shift_12_value)
-            
-            if L1_distance_shift_0 > L1_distance_shift_12:
-                f0_delta = -12
-            else:
-                f0_delta = 0
-            logger.info("f0_delta=%d L1_distance_shift_0=%f L1_distance_shift_12=%f", f0_delta, L1_distance_shift_0, L1_distance_shift_12)
+                L1_distance_shift_0 = 0
+                L1_distance_shift_12 = 0
+
+                for i in range(min(len(f0_ori), len(f0_audio_shift_0), len(f0_audio_shift_12))):
+                    lufs_index = i//100
+                    if lufs_index < len(lufs_avail) and lufs_avail[lufs_index]:
+                        if f0_ori[i][1] > 0 and f0_audio_shift_0[i][1] > 0 and f0_audio_shift_12[i][1] > 0:
+                            f0_ori_value = math.log(f0_ori[i][1])/math.log(2)
+                            f0_audio_shift_0_value = math.log(f0_audio_shift_0[i][1])/math.log(2)
+                            f0_audio_shift_12_value = math.log(f0_audio_shift_12[i][1])/math.log(2)
+                            L1_distance_shift_0 += abs(f0_ori_value - f0_audio_shift_0_value)
+                            L1_distance_shift_12 += abs(f0_ori_value - f0_audio_shift_12_value)
+                
+                if L1_distance_shift_0 > L1_distance_shift_12:
+                    f0_delta = -12
+                else:
+                    f0_delta = 0
+                logger.info("f0_delta=%d L1_distance_shift_0=%f L1_distance_shift_12=%f", f0_delta, L1_distance_shift_0, L1_distance_shift_12)
 
             render_out_status = []
             ori_audio_shifted = self.get_audio_ori()
@@ -1272,8 +1279,8 @@ def render(
 
 if __name__== "__main__":
     render(
-        ref_wave_path="outputs/52首diffpitch修音高歌曲音频/444234年轮815分/444234年轮815分-原唱干声.wav",
-        wav_wave_path="outputs/audio_test_20260130/444234年轮815分/用户演唱干声.wav",
+        ref_wave_path="../outputs/52首diffpitch修音高歌曲音频/444234年轮815分/444234年轮815分-原唱干声.wav",
+        wav_wave_path="../outputs/audio_test_20260130/444234年轮815分/用户演唱干声.wav",
         out_wave_path="test.mp3",
         f0_compare="L1",
         available_note_ratio=0.8,

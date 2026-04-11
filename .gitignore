@@ -20,3 +20,4 @@ models/*
 *.o
 release_build/*
 build/*
+.nfs*

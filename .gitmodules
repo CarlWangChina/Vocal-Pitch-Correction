@@ -1,9 +1,1 @@
-[submodule "rubberband"]
-	path = pitch_rubberband/rubberband
-	url = git@github.com:breakfastquay/rubberband.git
-[submodule "World"]
-	path = pitch_rubberband/World
-	url = https://github.com/mmorise/World
-[submodule "soundtouch"]
-	path = pitch_rubberband/soundtouch
-	url = https://codeberg.org/soundtouch/soundtouch.git
+

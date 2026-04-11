@@ -26,6 +26,7 @@ import samoye.pitch.inference
 import samoye.hubert.inference
 import samoye.whisper_svc.inference
 import samoye.svc_inference
+from samoye.rmvpe.inference import RMVPE
 from samoye.feature_retrieval import (
     IRetrieval,
     DummyRetrieval,
@@ -56,6 +57,8 @@ class Processor:
         self.samoye_retrieval = samoye.svc_inference.create_retrival(self.retrieval_config)
         self.samoye_model.eval()
         self.samoye_model.to(device)
+        self.rmvpe_model = RMVPE(os.path.join(SAMOYE_PATH, "rmvpe", "rmvpe.pt"))
+        self.f0_method = "rmvpe"
         
     @staticmethod
     def preprocess_audio(audio, ori_sr, target_sr=16000):
@@ -175,33 +178,79 @@ class Processor:
         else:
             return vec_all
     
+    @staticmethod
+    def fill_unvoiced(f0, max_gap=5):
+        f0 = f0.copy()
+        idx = np.where(f0 == 0)[0]
+
+        if len(idx) == 0:
+            return f0
+
+        start = None
+        for i in range(len(f0)):
+            if f0[i] == 0 and start is None:
+                start = i
+            elif f0[i] != 0 and start is not None:
+                if i - start <= max_gap:
+                    f0[start:i] = np.interp(
+                        np.arange(start, i),
+                        [start - 1, i],
+                        [f0[start - 1], f0[i]]
+                    )
+                start = None
+
+        return f0
+
     @torch.inference_mode()
     def compute_f0(self, audio, sr):
         audio = self.preprocess_audio(audio, sr)
         audio = torch.tensor(np.copy(audio).astype(np.float32))[None]
-        audio = audio + torch.randn_like(audio) * 0.001
-        # Here we'll use a 20 millisecond hop length
-        hop_length = 320
-        fmin = 50
-        fmax = 1000
-        model = "full"
-        batch_size = 512
-        pitch = crepe.predict(
-            audio,
-            sr,
-            hop_length,
-            fmin,
-            fmax,
-            model,
-            batch_size=batch_size,
-            device=self.device,
-            return_periodicity=False,
-        )
-        pitch = np.repeat(pitch, 2, -1)  # 320 -> 160 * 2
-        pitch = crepe.filter.mean(pitch, 5)
-        pitch = pitch.squeeze(0)
-        logger.info("f0 shape: %s max: %s min: %s", pitch.shape, pitch.max(), pitch.min())
-        return pitch
+        method = self.f0_method
+        if method == "rmvpe":
+            pitch_rmvpe = self.rmvpe_model.infer_from_audio(
+                audio.view(-1),
+                sample_rate=16000,
+                thred=0.01
+            )
+
+            pitch_rmvpe = torch.nan_to_num(pitch_rmvpe, nan=0)
+
+            # 转 numpy
+            f0 = pitch_rmvpe.cpu().detach().numpy()
+
+            # 填补短 gap
+            f0 = self.fill_unvoiced(f0, max_gap=5)
+
+            logger.info("f0 shape(rmvpe): %s max: %s min: %s", f0.shape, f0.max(), f0.min())
+
+            return torch.tensor(f0)
+        elif method == "crepe":
+            # audio = audio + torch.randn_like(audio) * 0.001
+            # Here we'll use a 20 millisecond hop length
+            hop_length = 320
+            fmin = 50
+            fmax = 1000
+            model = "full"
+            batch_size = 512
+            pitch = crepe.predict(
+                audio,
+                16000,
+                hop_length,
+                fmin,
+                fmax,
+                model,
+                batch_size=batch_size,
+                device=self.device,
+                return_periodicity=False,
+            )
+            pitch = np.repeat(pitch, 2, -1)  # 320 -> 160 * 2
+            pitch = crepe.filter.mean(pitch, 5)
+            pitch = pitch.squeeze(0)
+            logger.info("f0 shape(crepe): %s max: %s min: %s", pitch.shape, pitch.max(), pitch.min())
+
+            return pitch
+        else:
+            raise ValueError("method must be rmvpe or crepe")
     
     @torch.inference_mode()    
     def compute_f0_with_time(self, audio, sr):

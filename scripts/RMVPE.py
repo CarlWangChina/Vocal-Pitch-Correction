@@ -556,7 +556,7 @@ class RMVPE:
         if "privateuseone" in str(device):
             import onnxruntime as ort
             ort_session = ort.InferenceSession(
-                "/data/producer_material/checkpoints/rmvpe.onnx",
+                "./samoye/rmvpe/rmvpe.onnx",
                 providers=["DmlExecutionProvider", "CPUExecutionProvider", "CUDAExecutionProvider"]
             )
             self.model = ort_session
@@ -686,7 +686,7 @@ def plt(wav):
     plt.title("This is how the 2nd second of this audio looks like:")
     plt.savefig("/data/nfs/results/test/aaa.png", bbox_inches='tight', pad_inches=0)
     plt.close()
-    a = np.array(Image.open("/data/nfs/results/test/ddd.png"))
+    a = np.array(Image.open("./ddd.png"))
     return a
 
 
@@ -694,9 +694,9 @@ if __name__ == "__main__":
     import soundfile as sf, librosa
     import essentia.standard as estd
 
-    client_path = "/data/nfs/vocals/46/14/461426.wav"
+    client_path = "/data/code/PythonProjects/DiffPitcher/dynamic-pitchshift/3cdc5470-226c-11f1-8f9a-78ac44a036ca_683720.mp3"
     audio = estd.MonoLoader(filename=client_path, sampleRate=16000)()
-    model_path = r"/data/producer_material/checkpoints/SVC_checkpoints/rmvpe.pt"
+    model_path = r"/data/code/PythonProjects/DiffPitcher/dynamic-pitchshift/samoye/rmvpe/rmvpe.pt"
     # model_path = r"rmvpe.pt"
     thred = 0.01  # 0.01
     device = "cuda"

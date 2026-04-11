@@ -25,7 +25,7 @@ payload = {
 payload = {
     'ref_wave_path': '/data/nfs/vocals_3/68/37/683720.m4a', 
     'wav_wave_path': '/data/nfs/tmp/3cdc5470-226c-11f1-8f9a-78ac44a036ca_683720.wav', 
-    'out_wave_path': '/data/code/PythonProjects/DiffPitcher/outputs/测试_20260318/输出(全曲).wav', 
+    'out_wave_path': '/data/code/PythonProjects/DiffPitcher/dynamic-pitchshift/3cdc5470-226c-11f1-8f9a-78ac44a036ca_683720_contact.mp3', 
     'sentences': [
         [15.96, 18.36], 
         [19.9, 21.98], 
@@ -70,7 +70,10 @@ payload = {
         [198.96, 207.42000000000002],
         [9999,99999]
     ], 
-    'shift': 0, 'samoye_only': False, 'f0_compare': 'L1', 'available_note_ratio': 0.8, 'time_shift': 'seg', 'spk_wave_path': None, 'dtw_match': 'whisper'}
+    'shift': 0, 
+    'samoye_only': False, 
+    'f0_compare': 'L1', 
+    'available_note_ratio': 0.8, 'time_shift': 'seg', 'spk_wave_path': None, 'dtw_match': 'contact'}
 
 print("Sending request...")
 

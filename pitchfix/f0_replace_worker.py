@@ -133,6 +133,7 @@ def worker_main(
         request_id = task["id"]
 
         try:
+            processor.f0_method = task.get("f0_method", "rmvpe")
             if not task.get("samoye_only", False):
                 logger.info("do f0_replace")
 
@@ -238,7 +239,8 @@ def worker_main(
                             spk_wave_path=task.get("spk_wave_path"), 
                             sentences=dtw_results,
                             max_do_render_avg_cost=max_do_render_avg_cost,
-                        detection_pitch_shift=detection_pitch_shift)
+                            detection_pitch_shift=detection_pitch_shift,
+                            check_f0=task.get("check_f0", False))
                     else:
                         raise ValueError("shift should be a list with the same length as out_wave_path when out_wave_path is a list")
                 else:
@@ -248,7 +250,8 @@ def worker_main(
                         shift=int(task.get("shift", 0)), 
                         sentences=dtw_results,
                         max_do_render_avg_cost=max_do_render_avg_cost,
-                        detection_pitch_shift=detection_pitch_shift)
+                        detection_pitch_shift=detection_pitch_shift,
+                        check_f0=task.get("check_f0", False))
                 process_time["render"] = time.perf_counter() - start
 
                 result_queue.put({

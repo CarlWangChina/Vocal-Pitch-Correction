@@ -1,6 +1,7 @@
 from setuptools import setup, Extension
 from Cython.Build import cythonize
 from pathlib import Path
+import numpy
 
 modules = []
 
@@ -34,6 +35,24 @@ for p in Path("pitchfix").glob("*.py"):
                 "-ffast-math",
                 "-funroll-loops"
             ],
+        )
+    )
+
+for p in Path("pitchfix").glob("*.pyx"):
+    if p.name in exclude_pitchfix:
+        continue
+
+    modules.append(
+        Extension(
+            f"pitchfix.{p.stem}",
+            [str(p)],
+            extra_compile_args=[
+                "-O3",
+                "-march=native",
+                "-ffast-math",
+                "-funroll-loops"
+            ],
+            include_dirs=[numpy.get_include()],
         )
     )
 
