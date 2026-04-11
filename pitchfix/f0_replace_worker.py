@@ -146,6 +146,7 @@ def worker_main(
                     ref_wave_path=task["ref_wave_path"],
                     ori_wave_path=task["wav_wave_path"],
                     processor=processor,)
+                pipeline.vecmatch_debug_probe = task.get("vecmatch_debug_probe", [])
                 process_time["init"] = time.perf_counter() - start
 
                 if task.get("time_shift") in ["seg", "all"]:
@@ -254,7 +255,7 @@ def worker_main(
                         check_f0=task.get("check_f0", False))
                 process_time["render"] = time.perf_counter() - start
 
-                result_queue.put({
+                result_json = {
                     "id": request_id,
                     "status": "ok",
                     "detection_pitch_shift_octave": detection_pitch_shift,
@@ -273,7 +274,10 @@ def worker_main(
                     "ref_duration": len(pipeline.get_audio_ref()) / pipeline.sample_rate,
                     "ori_duration": len(pipeline.get_audio_ori()) / pipeline.sample_rate,
                     "process_time": process_time
-                })
+                }
+                if pipeline.vecmatch_debug_probe_result is not None and len(pipeline.vecmatch_debug_probe_result) > 0:
+                    result_json["vecmatch_debug_probe_result"] = pipeline.vecmatch_debug_probe_result
+                result_queue.put(result_json)
             else:
                 logger.info("do samoye")
                 audio, sr = librosa.load(task["wav_wave_path"], mono=True, sr=16000)

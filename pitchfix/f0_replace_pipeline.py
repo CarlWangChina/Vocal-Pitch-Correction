@@ -60,6 +60,8 @@ class Pipeline:
         self.lufs_available = None
         self.processor = processor
         self.sample_rate = processor.samoye_config.data.sampling_rate
+        self.vecmatch_debug_probe = []
+        self.vecmatch_debug_probe_result = None
         
     def get_audio_ref(self):
         if self.modified_audio_ref is None:
@@ -909,11 +911,20 @@ class Pipeline:
             
             sentences = sentences_sec
 
-        f0_map, avg_cost, segment_costs = get_dtw_vec_fast(
+        vecmatch_debug_probe = []
+        if isinstance(self.vecmatch_debug_probe, list):
+            for time_area in self.vecmatch_debug_probe:
+                if isinstance(time_area, list) or isinstance(time_area, tuple):
+                    begin_sec = time_area[0]
+                    end_sec = time_area[1]
+                    vecmatch_debug_probe.append([float(begin_sec), float(end_sec)])
+
+        f0_map, avg_cost, segment_costs, self.vecmatch_debug_probe_result = get_dtw_vec_fast(
             vec_ori,
             vec_ref,
             return_avg_cost=True,
-            segments=sentences
+            segments=sentences,
+            debug_probe=vecmatch_debug_probe
         )
         f0_map = dtw_upsample(f0_map)
         ref_f0 = self.get_ref_f0()

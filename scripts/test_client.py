@@ -70,6 +70,7 @@ payload = {
         [198.96, 207.42000000000002],
         [9999,99999]
     ], 
+    "vecmatch_debug_probe": [[10,20]], #调试用，抓取这个区域的cost
     'shift': 0, 
     'samoye_only': False, 
     'f0_compare': 'L1', 

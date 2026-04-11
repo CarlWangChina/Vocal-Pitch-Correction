@@ -119,7 +119,8 @@ def get_dtw_vec_fast(
     max_shift_sec=3,
     frame_hop_sec=0.02,
     return_avg_cost=False,
-    segments=None
+    segments=None,
+    debug_probe=None
 ):
     # ---------------------------------
     # 1. 复制数据 + 降精度（不修改原数据）
@@ -183,6 +184,7 @@ def get_dtw_vec_fast(
     # 8. 计算区间 cost
     # ---------------------------------
     segment_costs = None
+    debug_probe_costs = None
 
     if segments is not None:
 
@@ -233,11 +235,59 @@ def get_dtw_vec_fast(
             for k in range(len(seg_frames))
         ]
 
+    if debug_probe is not None:
+
+        seg_frames = []
+
+        # ---- 秒 → 帧，并处理非法区间 ----
+        for b, e in debug_probe:
+
+            # begin > end 自动修正
+            if b > e:
+                b, e = e, b
+
+            bf = int(b / frame_hop_sec)
+            ef = int(e / frame_hop_sec)
+
+            # clamp 到合法范围
+            bf = max(0, bf)
+            ef = min(N - 1, ef)
+
+            if bf > ef:
+                seg_frames.append(None)
+            else:
+                seg_frames.append((bf, ef))
+
+        # 初始化
+        seg_sum = [0.0] * len(seg_frames)
+        seg_cnt = [0] * len(seg_frames)
+
+        # 遍历 DTW 路径
+        for i, j in wp:
+
+            cost = float(C[i, j])   # 单步 cost（不是累计 cost）
+
+            for k, seg in enumerate(seg_frames):
+
+                if seg is None:
+                    continue
+
+                b, e = seg
+
+                if b <= i <= e:
+                    seg_sum[k] += cost
+                    seg_cnt[k] += 1
+
+        # ---- 生成结果（没有匹配返回 -1）----
+        debug_probe_costs = [
+            float(seg_sum[k] / seg_cnt[k]) if seg_cnt[k] > 0 else -1.0
+            for k in range(len(seg_frames))
+        ]
     # ---------------------------------
     # 9. 返回结果（FastAPI 安全）
     # ---------------------------------
     if return_avg_cost:
-        return wav_time_map.tolist(), avg_cost, segment_costs
+        return wav_time_map.tolist(), avg_cost, segment_costs, debug_probe_costs
     else:
-        return wav_time_map.tolist(), segment_costs
+        return wav_time_map.tolist(), segment_costs, debug_probe_costs
 
