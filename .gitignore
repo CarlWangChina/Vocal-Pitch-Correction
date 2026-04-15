@@ -1,5 +1,4 @@
 pitch_rubberband/build/*
-data/*
 outputs/
 __pycache__/
 .idea
@@ -21,3 +20,5 @@ models/*
 release_build/*
 build/*
 .nfs*
+data/tmp/*
+node_modules/*

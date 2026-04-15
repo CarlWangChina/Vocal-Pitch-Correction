@@ -97,7 +97,7 @@ class Processor:
                 mel = mel.half()
 
             with torch.no_grad():
-                mel = mel + torch.randn_like(mel) * 0.1
+                # mel = mel + torch.randn_like(mel) * 0.1
                 ppg = self.whisper.encoder(mel.unsqueeze(0))
                 ppg = ppg.view(ppg.shape[1], ppg.shape[2])[:ppgln]   # 保持 tensor
                 ppg_list.append(ppg)
@@ -115,7 +115,7 @@ class Processor:
                 mel = mel.half()
 
             with torch.no_grad():
-                mel = mel + torch.randn_like(mel) * 0.1
+                # mel = mel + torch.randn_like(mel) * 0.1
                 ppg = self.whisper.encoder(mel.unsqueeze(0))
                 ppg = ppg.view(ppg.shape[1], ppg.shape[2])[:ppgln]
                 ppg_list.append(ppg)
