@@ -12,6 +12,8 @@ from multiprocessing import Process, Queue
 import logging
 import time
 
+from utils import loudness_match_ola_lufs
+
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
 console_handler = logging.StreamHandler()
@@ -23,15 +25,18 @@ logger.addHandler(console_handler)
 auto_dtw_config = {
     "contact": {
         "max_do_vec_match_avg_cost": 0.4,
-        "max_do_render_avg_cost": 0.6,
+        "max_do_render_avg_cost": 0.34,
+        # "max_do_render_avg_cost": 0.76,
     },
     "whisper": {
         "max_do_vec_match_avg_cost": 0.4,
-        "max_do_render_avg_cost": 0.6,
+        "max_do_render_avg_cost": 0.34,
+        # "max_do_render_avg_cost": 0.76,
     },
     "hubert": {
         "max_do_vec_match_avg_cost": 0.4,
-        "max_do_render_avg_cost": 0.6,
+        "max_do_render_avg_cost": 0.34,
+        # "max_do_render_avg_cost": 0.76,
     },
 }
 
@@ -133,7 +138,7 @@ def worker_main(
         request_id = task["id"]
 
         try:
-            processor.f0_method = task.get("f0_method", "rmvpe")
+            processor.f0_method = task.get("f0_method", "crepe")
             if not task.get("samoye_only", False):
                 logger.info("do f0_replace")
 
@@ -169,38 +174,6 @@ def worker_main(
                     start = time.perf_counter()
                     sentences = task.get("sentences")
                     max_do_f0_match_avg_cost = float(task.get("max_do_vec_match_avg_cost", auto_dtw_config.get(task["dtw_match"], {}).get("max_do_vec_match_avg_cost", 1)))
-                    # if isinstance(sentences, list):
-                    #     logger.info(f"do vec match with {task['dtw_match']} and sentences: {len(sentences)}")
-                    #     if task.get("force_dtw", False):
-                    #         dtw_results = pipeline.do_vec_match_with_sentences(
-                    #             sentences,
-                    #             use_vector=task["dtw_match"], 
-                    #             max_do_f0_match_avg_cost=max_do_f0_match_avg_cost)
-                    #         dtw_status = True
-                    #     else:
-                    #         try:
-                    #             dtw_results = pipeline.do_vec_match_with_sentences(
-                    #                 sentences, 
-                    #                 use_vector=task["dtw_match"], 
-                    #                 max_do_f0_match_avg_cost=max_do_f0_match_avg_cost)
-                    #             dtw_status = True
-                    #         except Exception as e:
-                    #             logger.error(f"Error in do_vec_match: {e}")
-                    #             traceback.print_exc()
-                    #             dtw_status = False
-                    # else:
-                    #     logger.info(f"do vec match with {task['dtw_match']}")
-                    #     if task.get("force_dtw", False):
-                    #         avg_cost, dtw_results = pipeline.full_vec_match(task["dtw_match"])
-                    #         dtw_status = True
-                    #     else:
-                    #         try:
-                    #             avg_cost, dtw_results = pipeline.full_vec_match(task["dtw_match"])
-                    #             dtw_status = True
-                    #         except Exception as e:
-                    #             logger.error(f"Error in do_vec_match: {e}")
-                    #             traceback.print_exc()
-                    #             dtw_status = False
                     
                     if not isinstance(sentences, list):
                         sentences = None
@@ -265,6 +238,7 @@ def worker_main(
                     "f0_mean": pipeline.f0_mean,
                     "f0_std": pipeline.f0_std,
                     "f0_median": pipeline.f0_median,
+                    "f0_method": processor.f0_method,
                     "dtw_status": dtw_status,
                     "dtw_results": dtw_results,
                     "dtw_avg_cost": avg_cost if dtw_status else None,
@@ -301,6 +275,13 @@ def worker_main(
                                 spk = task["ref_wave_path"]
                             )
                             res_sr = processor.samoye_config.data.sampling_rate
+                            
+                            audio_resample= librosa.resample(audio, orig_sr=sr, target_sr=res_sr)
+                            res = loudness_match_ola_lufs(res, audio_resample, res_sr)
+                            meter = pyln.Meter(res_sr)
+                            loudness = meter.integrated_loudness(res)
+                            res = pyln.normalize.loudness(res, loudness, -14.0)
+
                             soundfile.write(out_path, res, res_sr)
                     else:
                         raise ValueError("shift should be a list with the same length as out_wave_path when out_wave_path is a list")

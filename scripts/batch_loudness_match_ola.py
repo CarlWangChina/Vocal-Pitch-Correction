@@ -2,9 +2,10 @@ import os
 import numpy as np
 import soundfile
 import librosa
+import pyloudnorm
 from multiprocessing import Pool, cpu_count
 from scipy.signal import lfilter, butter, bilinear
-
+from pydub import AudioSegment
 
 def loudness_match_ola(
     audio_a: np.ndarray,
@@ -65,6 +66,7 @@ def loudness_match_ola_lufs(
     sr: int,
     seg_len: int = 65536,
     max_gain_db: float = 30.0,
+    filter_type = 'bs1770'
 ) -> np.ndarray:
     """
     OLA分段感知响度匹配（含K-weighting滤波器）
@@ -84,17 +86,21 @@ def loudness_match_ola_lufs(
     assert audio_b.ndim == 1
     assert sr > 0, "采样率必须为正"
 
-    # 应用K-weighting滤波器
-    b, a = k_weighting_filter_simple(sr)
-    audio_a_filtered = lfilter(b, a, audio_a)
-    audio_b_filtered = lfilter(b, a, audio_b)
+    if filter_type == 'bs1770':
+        # 使用标准lufs计算方法进行响度匹配
+        filters = k_weighting_filter_bs1770(48000)
+        audio_a_filtered = apply_k_weighting(librosa.resample(audio_a, orig_sr=sr, target_sr=48000), filters)
+        audio_b_filtered = apply_k_weighting(librosa.resample(audio_b, orig_sr=sr, target_sr=48000), filters)
+        audio_a_filtered = librosa.resample(audio_a_filtered, orig_sr=48000, target_sr=sr)
+        audio_b_filtered = librosa.resample(audio_b_filtered, orig_sr=48000, target_sr=sr)
+        print("使用BS.1770标准K-weighting滤波器")
+    else:
+        # 应用K-weighting滤波器
+        b, a = k_weighting_filter_simple(sr)
+        audio_a_filtered = lfilter(b, a, audio_a)
+        audio_b_filtered = lfilter(b, a, audio_b)
+        print("使用简单K-weighting滤波器")
 
-    # 使用标准lufs计算方法进行响度匹配
-    # filters = k_weighting_filter_bs1770(48000)
-    # audio_a_filtered = apply_k_weighting(librosa.resample(audio_a, orig_sr=sr, target_sr=48000), filters)
-    # audio_b_filtered = apply_k_weighting(librosa.resample(audio_b, orig_sr=sr, target_sr=48000), filters)
-    # audio_a_filtered = librosa.resample(audio_a_filtered, orig_sr=48000, target_sr=sr)
-    # audio_b_filtered = librosa.resample(audio_b_filtered, orig_sr=48000, target_sr=sr)
 
     hop = seg_len // 4
     length = min(len(audio_a), len(audio_b))
@@ -236,51 +242,114 @@ def process_song_all_tonal(song_id):
 
     ref_audio_path = f"/data/nfs/separate/vocal/{song_id}-干声.mp3"
     audio_ref, _ = librosa.load(ref_audio_path, mono=True, sr=32000)
+    # 测量lufs响度
+    pyloudnorm_meter = pyloudnorm.Meter(32000)  # 32000Hz采样率
+    loudness_ref = pyloudnorm_meter.integrated_loudness(audio_ref)
+    print(f"Song ID: {song_id}, Reference LUFS: {loudness_ref:.2f} LUFS")
 
     for shift in range(-12, 13):
 
         audio_path = f"/data/code/PythonProjects/DiffPitcher/outputs/separate-vocal/result-old/{song_id}_vocal_{shift}.mp3"
-        normal_path = f"/data/code/PythonProjects/DiffPitcher/outputs/separate-vocal/test/lufs滤波器/{song_id}_vocal_{shift}.mp3"
-
-        # if os.path.exists(normal_path):
-        #     continue
-
-        os.makedirs(os.path.dirname(normal_path), exist_ok=True)
 
         print("process:", audio_path)
 
         audio_ori, sr = librosa.load(audio_path, mono=True, sr=32000)
 
-        audio_matched = loudness_match_ola_lufs(audio_ori, audio_ref, sr)
+        audio_matched = loudness_match_ola_lufs(audio_ori, audio_ref, sr, filter_type='normal')
 
-        soundfile.write(normal_path, audio_matched, sr)
+        pyloudnorm_meter = pyloudnorm.Meter(sr)
+        loudness_matched = pyloudnorm_meter.integrated_loudness(audio_matched)
+        print(f"  Matched LUFS: {loudness_matched:.2f} LUFS, Gain Applied: {loudness_ref - loudness_matched:.2f} dB")
+
+        for i in [0, 1, 2, 4, 8, 12, 16, 20]:
+            normal_path = f"/data/code/PythonProjects/DiffPitcher/outputs/separate-vocal/test/lufs滤波器音量测试/{i}db-简单K-weighting滤波器/{song_id}_vocal_{shift}.mp3"
+
+            # 提升指定db
+            audio_matched = audio_matched * 10 ** (i / 20)
+
+            os.makedirs(os.path.dirname(normal_path), exist_ok=True)
+            soundfile.write(normal_path, audio_matched, sr)
 
 
-# def process_song_all_tonal(song_id):
+def process_song_all_tonal_bs1770(song_id):
 
-#     ref_audio_path = f"/data/nfs/separate/vocal/{song_id}-干声.mp3"
-#     audio_ref, _ = librosa.load(ref_audio_path, mono=True, sr=32000)
+    ref_audio_path = f"/data/nfs/separate/vocal/{song_id}-干声.mp3"
+    audio_ref, _ = librosa.load(ref_audio_path, mono=True, sr=32000)
+    # 测量lufs响度
+    pyloudnorm_meter = pyloudnorm.Meter(32000)  # 32000Hz采样率
+    loudness_ref = pyloudnorm_meter.integrated_loudness(audio_ref)
+    print(f"Song ID: {song_id}, Reference LUFS: {loudness_ref:.2f} LUFS")
 
-#     for shift in range(-12, 13):
+    for shift in range(-12, 13):
 
-#         audio_path = f"/data/code/PythonProjects/DiffPitcher/outputs/separate-vocal/result-old/{song_id}_vocal_{shift}.mp3"
-#         normal_path = f"/data/code/PythonProjects/DiffPitcher/outputs/separate-vocal/test/直接按rms响度匹配/{song_id}_vocal_{shift}.mp3"
-#         ori_path = f"/data/code/PythonProjects/DiffPitcher/outputs/separate-vocal/test/原音频/{song_id}_vocal_{shift}.mp3"
+        audio_path = f"/data/code/PythonProjects/DiffPitcher/outputs/separate-vocal/result-old/{song_id}_vocal_{shift}.mp3"
 
-#         os.system(f"cp {audio_path} {ori_path}")
+        print("process:", audio_path)
 
-#         if os.path.exists(normal_path):
-#             continue
+        audio_ori, sr = librosa.load(audio_path, mono=True, sr=32000)
 
-#         os.makedirs(os.path.dirname(normal_path), exist_ok=True)
+        audio_matched = loudness_match_ola_lufs(audio_ori, audio_ref, sr, filter_type='bs1770')
 
-#         print("process:", audio_path)
+        pyloudnorm_meter = pyloudnorm.Meter(sr)
+        loudness_matched = pyloudnorm_meter.integrated_loudness(audio_matched)
+        print(f"  Matched LUFS: {loudness_matched:.2f} LUFS, Gain Applied: {loudness_ref - loudness_matched:.2f} dB")
 
-#         audio_ori, sr = librosa.load(audio_path, mono=True, sr=32000)
+        for i in [0, 1, 2, 4, 8, 12, 16, 20]:
+            normal_path = f"/data/code/PythonProjects/DiffPitcher/outputs/separate-vocal/test/lufs滤波器音量测试/{i}db-标准lufs滤波/{song_id}_vocal_{shift}.mp3"
 
-#         audio_matched = loudness_match_ola(audio_ori, audio_ref, sr)
+            # 提升指定db
+            audio_matched = audio_matched * 10 ** (i / 20)
 
-#         soundfile.write(normal_path, audio_matched, sr)
+            os.makedirs(os.path.dirname(normal_path), exist_ok=True)
+            soundfile.write(normal_path, audio_matched, sr)
+
+def process_song_all_tonal(song_id):
+
+    ref_audio_path = f"/data/nfs/separate/vocal/{song_id}-干声.mp3"
+    try:
+        audio_ref, _ = librosa.load(ref_audio_path, mono=True, sr=32000)
+        # 测量lufs响度
+        pyloudnorm_meter = pyloudnorm.Meter(32000)  # 32000Hz采样率
+        loudness_ref = pyloudnorm_meter.integrated_loudness(audio_ref)
+
+        for shift in range(-12, 13):
+
+            audio_path = f"/data/code/PythonProjects/DiffPitcher/outputs/separate-vocal/result-old/{song_id}_vocal_{shift}.mp3"
+            normal_path = f"/data/code/PythonProjects/DiffPitcher/outputs/separate-vocal/result-normal/bs1770/{song_id}_vocal_{shift}.mp3"
+            normal_path_2 = f"/data/code/PythonProjects/DiffPitcher/outputs/separate-vocal/result-normal/simplekw/{song_id}_vocal_{shift}.mp3"
+            # ori_path = f"/data/code/PythonProjects/DiffPitcher/outputs/separate-vocal/test/原音频/{song_id}_vocal_{shift}.mp3"
+
+            # os.system(f"cp {audio_path} {ori_path}")
+
+            if os.path.exists(normal_path):
+                continue
+
+
+            if os.path.exists(audio_path):
+                try:
+                    os.makedirs(os.path.dirname(normal_path), exist_ok=True)
+                    os.makedirs(os.path.dirname(normal_path_2), exist_ok=True)
+                    print("process:", audio_path)
+
+                    audio_ori, sr = librosa.load(audio_path, mono=True, sr=32000)
+
+                    audio_matched = loudness_match_ola_lufs(audio_ori, audio_ref, sr, filter_type='bs1770')
+                    meter = pyloudnorm.Meter(sr)
+                    loudness = meter.integrated_loudness(audio_matched)
+                    print(f"  BS.1770 Matched LUFS: {loudness:.2f} LUFS, Gain Applied: {loudness_ref - loudness:.2f} dB")
+                    audio_matched = pyloudnorm.normalize.loudness(audio_matched, loudness, -14.0)
+                    soundfile.write(normal_path, audio_matched, sr)
+
+                    audio_matched_2 = loudness_match_ola_lufs(audio_ori, audio_ref, sr, filter_type='k_weighting')
+                    meter = pyloudnorm.Meter(sr)
+                    loudness = meter.integrated_loudness(audio_matched_2)
+                    print(f"  K-Weighting Matched LUFS: {loudness:.2f} LUFS, Gain Applied: {loudness_ref - loudness:.2f} dB")
+                    audio_matched_2 = pyloudnorm.normalize.loudness(audio_matched_2, loudness, -14.0)
+                    soundfile.write(normal_path_2, audio_matched_2, sr)
+                except Exception as e:
+                    print(f"Error processing song ID {song_id} shift {shift}: {e}")
+    except Exception as e:
+        print(f"Error processing song ID {song_id}: {e}")
 
 def get_song_ids():
 
@@ -303,6 +372,8 @@ def main():
 
 
 if __name__ == "__main__":
-    # main()
-    process_song_all_tonal(457524)
-    process_song_all_tonal(453841)
+    main()
+    # process_song_all_tonal(457524)
+    # process_song_all_tonal(453841)
+    # process_song_all_tonal_bs1770(457524)
+    # process_song_all_tonal_bs1770(453841)

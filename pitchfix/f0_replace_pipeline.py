@@ -7,7 +7,7 @@ import tempfile
 import math
 import soundfile
 import bisect
-from utils import do_samoye, audio_sync_normalize, loudness_match_ola, best_shift, compute_window_volume
+from utils import do_samoye, audio_sync_normalize, loudness_match_ola_lufs, best_shift, compute_window_volume
 from sklearn.cluster import KMeans
 import numpy as np
 import matplotlib.pyplot as plt
@@ -1222,7 +1222,13 @@ class Pipeline:
                     for seg in complement_segments:
                         b_new, e_new = self.copy_segment_inplace(ori_audio_shifted, res, self.sample_rate, seg["begin"], seg["end"])
                         render_out_status_current["override_segments"].append({"begin": b_new, "end": e_new})
-                res = loudness_match_ola(res, self.get_audio_ori(), self.sample_rate)
+                
+                res = loudness_match_ola_lufs(res, self.get_audio_ori(), self.sample_rate)
+                
+                meter = pyln.Meter(self.sample_rate)
+                loudness = meter.integrated_loudness(res)
+                res = pyln.normalize.loudness(res, loudness, -14.0)
+
                 if out_f0_image is not None:
                     out_f0 = self.processor.compute_f0_with_time(res, self.processor.samoye_config.data.sampling_rate)
                     plt.plot([it[1] for it in out_f0], label="out_"+str(item[1]))

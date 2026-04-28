@@ -201,6 +201,35 @@ class Processor:
 
         return f0
 
+    @staticmethod
+    def forward_fill_unvoiced(f0, max_gap=5000):
+        f0 = f0.copy()
+        last_val = 0
+        gap_start = None
+
+        for i in range(len(f0)):
+            if f0[i] > 0:
+                # 有效值
+                if gap_start is not None:
+                    gap_len = i - gap_start
+                    if gap_len <= max_gap and last_val > 0:
+                        f0[gap_start:i] = last_val
+                    gap_start = None
+                last_val = f0[i]
+
+            else:
+                # 遇到0
+                if gap_start is None:
+                    gap_start = i
+
+        # 处理结尾的gap（重点）
+        if gap_start is not None:
+            gap_len = len(f0) - gap_start
+            if gap_len <= max_gap and last_val > 0:
+                f0[gap_start:] = last_val
+
+        return f0
+
     @torch.inference_mode()
     def compute_f0(self, audio, sr):
         audio = self.preprocess_audio(audio, sr)
@@ -210,7 +239,7 @@ class Processor:
             pitch_rmvpe = self.rmvpe_model.infer_from_audio(
                 audio.view(-1),
                 sample_rate=16000,
-                thred=0.01,
+                thred=0.0001,
                 use_viterbi=True
             )
 
@@ -220,7 +249,7 @@ class Processor:
             f0 = pitch_rmvpe.cpu().detach().numpy()
 
             # 填补短 gap
-            f0 = self.fill_unvoiced(f0, max_gap=5)
+            f0 = self.forward_fill_unvoiced(f0, max_gap=5000)
 
             logger.info("f0 shape(rmvpe): %s max: %s min: %s", f0.shape, f0.max(), f0.min())
 
