@@ -23,6 +23,11 @@ import torch
 import sys
 import os
 
+from pedalboard import Limiter
+
+GAIN_DB = -6
+GAIN_LINEAR = 10 ** (GAIN_DB / 20.0)
+
 CURRENT_PATH = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.append(CURRENT_PATH)
 SAMOYE_PATH = os.path.join(CURRENT_PATH, "samoye")
@@ -1227,7 +1232,14 @@ class Pipeline:
                 
                 meter = pyln.Meter(self.sample_rate)
                 loudness = meter.integrated_loudness(res)
+                # 归一化到 -14 LUFS
                 res = pyln.normalize.loudness(res, loudness, -14.0)
+
+                # 降低 6 dB + 限制器 + 裁剪
+                res = Limiter(threshold_db=-1.0)(
+                    res * GAIN_LINEAR, self.sample_rate
+                )
+                res = np.clip(res, -1.0, 1.0)
 
                 if out_f0_image is not None:
                     out_f0 = self.processor.compute_f0_with_time(res, self.processor.samoye_config.data.sampling_rate)

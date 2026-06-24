@@ -22,3 +22,4 @@ build/*
 .nfs*
 data/tmp/*
 node_modules/*
+release_build*

@@ -1,7 +1,7 @@
 import requests
 import json
 
-SERVER_URL = "http://127.0.0.1:8000/render"
+SERVER_URL = "http://127.0.0.1:8004/render"
 
 payload = {
     "ref_wave_path": "outputs/52首diffpitch修音高歌曲音频/444234年轮815分/444234年轮815分-原唱干声.wav",
@@ -23,6 +23,7 @@ payload = {
 }
 
 payload = {
+    "f0_method": "rmvpe",
     'ref_wave_path': '/data/nfs/vocals_3/68/37/683720.m4a', 
     'wav_wave_path': '/data/nfs/tmp/3cdc5470-226c-11f1-8f9a-78ac44a036ca_683720.wav', 
     'out_wave_path': '/data/code/PythonProjects/DiffPitcher/dynamic-pitchshift/3cdc5470-226c-11f1-8f9a-78ac44a036ca_683720_contact.mp3', 
@@ -76,6 +77,63 @@ payload = {
     'f0_compare': 'L1', 
     'available_note_ratio': 0.8, 'time_shift': 'seg', 'spk_wave_path': None, 'dtw_match': 'contact'}
 
+payload = {
+    # "f0_method": "rmvpe",
+    'ref_wave_path': '/data/nfs/vocals_3/44/63/446386.m4a', 
+    'wav_wave_path': '/data/nfs/tmp/21fc4984-3e10-11f1-971f-78ac44a036ca_446386.wav', 
+    'out_wave_path': '/data/code/PythonProjects/DiffPitcher/dynamic-pitchshift/21fc4984-3e10-11f1-971f-78ac44a036ca_446386_newnew_model.wav', 
+    'sentences': [
+        [16.8, 20.76], 
+        [22.54, 25.72], 
+        [28.28, 32.16], 
+        [33.97, 37.43], 
+        [40.05, 43.69], 
+        [44.32, 48.1], 
+        [51.42, 55.07], 
+        [55.7, 61.42], 
+        [65.02, 70.03], 
+        [70.78, 74.43], 
+        [76.48, 81.05], 
+        [81.82, 85.82], 
+        [87.92, 92.87], 
+        [93.64, 97.25], 
+        [99.34, 104.03999999999999], 
+        [104.68, 109.42], 
+        [139.63, 143.66], 
+        [145.34, 148.57999999999998], 
+        [151.07999999999998, 155.1], 
+        [156.77, 160.34], 
+        [162.84, 166.56], 
+        [167.14, 171.18], 
+        [174.24, 177.93], 
+        [178.54, 184.12], 
+        [185.03, 190.07], 
+        [190.72, 194.58], 
+        [196.43, 201.15], 
+        [201.76, 206.2], 
+        [207.89, 212.84], 
+        [213.57, 217.62], 
+        [219.3, 224.06], 
+        [224.62, 228.85], 
+        [230.76, 235.78], 
+        [236.41, 240.32], 
+        [242.12, 246.84], 
+        [247.48, 252.08], 
+        [253.54, 258.59], 
+        [259.26, 263.42], 
+        [265.0, 269.85], 
+        [270.3, 274.87], 
+        [276.46, 281.36], 
+        [282.01, 288.42]
+    ], 
+    'shift': 0, 
+    'samoye_only': False, 
+    'f0_compare': 'L1', 
+    'available_note_ratio': 0.8, 
+    'time_shift': 'seg', 
+    'spk_wave_path': None, 
+    'dtw_match': 'whisper'
+}
 print("Sending request...")
 
 resp = requests.post(SERVER_URL, json=payload)

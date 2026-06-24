@@ -6,6 +6,7 @@ import pyloudnorm
 from multiprocessing import Pool, cpu_count
 from scipy.signal import lfilter, butter, bilinear
 from pydub import AudioSegment
+from pedalboard import Limiter
 
 def loudness_match_ola(
     audio_a: np.ndarray,
@@ -270,7 +271,8 @@ def process_song_all_tonal(song_id):
             os.makedirs(os.path.dirname(normal_path), exist_ok=True)
             soundfile.write(normal_path, audio_matched, sr)
 
-
+GAIN_DB = -6
+gain_linear = 10 ** (GAIN_DB / 20.0)
 def process_song_all_tonal_bs1770(song_id):
 
     ref_audio_path = f"/data/nfs/separate/vocal/{song_id}-干声.mp3"
@@ -315,8 +317,8 @@ def process_song_all_tonal(song_id):
         for shift in range(-12, 13):
 
             audio_path = f"/data/code/PythonProjects/DiffPitcher/outputs/separate-vocal/result-old/{song_id}_vocal_{shift}.mp3"
-            normal_path = f"/data/code/PythonProjects/DiffPitcher/outputs/separate-vocal/result-normal/bs1770/{song_id}_vocal_{shift}.mp3"
-            normal_path_2 = f"/data/code/PythonProjects/DiffPitcher/outputs/separate-vocal/result-normal/simplekw/{song_id}_vocal_{shift}.mp3"
+            normal_path = f"/data/code/PythonProjects/DiffPitcher/outputs/separate-vocal/result-normal/bs1770_-6_limiter/{song_id}_vocal_{shift}.mp3"
+            normal_path_2 = f"/data/code/PythonProjects/DiffPitcher/outputs/separate-vocal/result-normal/simplekw_-6_limiter/{song_id}_vocal_{shift}.mp3"
             # ori_path = f"/data/code/PythonProjects/DiffPitcher/outputs/separate-vocal/test/原音频/{song_id}_vocal_{shift}.mp3"
 
             # os.system(f"cp {audio_path} {ori_path}")
@@ -338,6 +340,8 @@ def process_song_all_tonal(song_id):
                     loudness = meter.integrated_loudness(audio_matched)
                     print(f"  BS.1770 Matched LUFS: {loudness:.2f} LUFS, Gain Applied: {loudness_ref - loudness:.2f} dB")
                     audio_matched = pyloudnorm.normalize.loudness(audio_matched, loudness, -14.0)
+                    audio_matched = Limiter(threshold_db=-1.0)(audio_matched * gain_linear, sr)
+                    audio_matched = np.clip(audio_matched, -1.0, 1.0)
                     soundfile.write(normal_path, audio_matched, sr)
 
                     audio_matched_2 = loudness_match_ola_lufs(audio_ori, audio_ref, sr, filter_type='k_weighting')
@@ -345,6 +349,8 @@ def process_song_all_tonal(song_id):
                     loudness = meter.integrated_loudness(audio_matched_2)
                     print(f"  K-Weighting Matched LUFS: {loudness:.2f} LUFS, Gain Applied: {loudness_ref - loudness:.2f} dB")
                     audio_matched_2 = pyloudnorm.normalize.loudness(audio_matched_2, loudness, -14.0)
+                    audio_matched_2 = Limiter(threshold_db=-1.0)(audio_matched_2 * gain_linear, sr)
+                    audio_matched_2 = np.clip(audio_matched_2, -1.0, 1.0)
                     soundfile.write(normal_path_2, audio_matched_2, sr)
                 except Exception as e:
                     print(f"Error processing song ID {song_id} shift {shift}: {e}")

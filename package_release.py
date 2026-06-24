@@ -6,7 +6,7 @@ from pathlib import Path
 SRC = Path(".")
 
 # 输出目录
-DST = Path("release_build")
+DST = Path("release_build_out")
 
 # 要复制的主目录
 TARGET_DIRS = ["pitchfix", "samoye"]
