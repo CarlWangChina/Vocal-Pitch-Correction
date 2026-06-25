@@ -25,17 +25,17 @@ logger.addHandler(console_handler)
 auto_dtw_config = {
     "contact": {
         "max_do_vec_match_avg_cost": 0.4,
-        "max_do_render_avg_cost": 0.34,
+        "max_do_render_avg_cost": 0.28,
         # "max_do_render_avg_cost": 0.76,
     },
     "whisper": {
         "max_do_vec_match_avg_cost": 0.4,
-        "max_do_render_avg_cost": 0.34,
+        "max_do_render_avg_cost": 0.28,
         # "max_do_render_avg_cost": 0.76,
     },
     "hubert": {
         "max_do_vec_match_avg_cost": 0.4,
-        "max_do_render_avg_cost": 0.34,
+        "max_do_render_avg_cost": 0.28,
         # "max_do_render_avg_cost": 0.76,
     },
 }
@@ -139,6 +139,7 @@ def worker_main(
 
         if task is None:
             break  # 退出信号
+        logger.info(f"worker {worker_id} get task {task}")
 
         request_id = task["id"]
 
@@ -256,6 +257,7 @@ def worker_main(
                 }
                 if pipeline.vecmatch_debug_probe_result is not None and len(pipeline.vecmatch_debug_probe_result) > 0:
                     result_json["vecmatch_debug_probe_result"] = pipeline.vecmatch_debug_probe_result
+                logger.info(f"worker {worker_id} result json {result_json}")
                 result_queue.put(result_json)
             else:
                 logger.info("do samoye")
