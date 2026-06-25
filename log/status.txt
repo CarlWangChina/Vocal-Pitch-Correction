@@ -1,0 +1,17 @@
+启动方法：
+bash /data/code/PythonProjects/DiffPitcher/dynamic-pitchshift/scripts/start_service.sh gpu数量 机器编号
+出现pkg_resources报错需要降低setuptools版本 pip install setuptools==69.5.1
+
+pitchfix@192.168.111.4 8000端口被占用无法启动，其他已启动
+pitchfix@192.168.111.6 无法启动，cuda版本过低
+pitchfix@192.168.111.7 密码不对无法连接
+pitchfix@192.168.111.8 已启动
+pitchfix@192.168.111.14 已启动
+pitchfix@192.168.111.31 已启动
+pitchfix@192.168.111.10 8000到8003均被占用
+pitchfix@192.168.111.12 无法启动，cuda版本过低
+pitchfix@192.168.111.15 8000到8003均被占用
+pitchfix@192.168.111.30 8000到8003均被占用
+pitchfix@192.168.111.32 无法启动，cuda版本过低
+pitchfix@192.168.111.52 8000到8003均被占用
+pitchfix@192.168.111.33 无法启动，cuda版本过低

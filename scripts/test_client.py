@@ -1,7 +1,7 @@
 import requests
 import json
 
-SERVER_URL = "http://127.0.0.1:8004/render"
+SERVER_URL = "http://192.168.111.14:8000/render"
 
 payload = {
     "ref_wave_path": "outputs/52首diffpitch修音高歌曲音频/444234年轮815分/444234年轮815分-原唱干声.wav",
