@@ -56,6 +56,7 @@ class WorkerPool:
         self.result_queue = Queue()
         self.workers = []
         self.pending = {}  # request_id -> Future
+        self._listener_task = None
 
         for i, gpu_id in enumerate(gpu_ids):
             p = Process(
@@ -71,7 +72,9 @@ class WorkerPool:
                 "busy": False
             })
 
-        asyncio.create_task(self._result_listener())
+    def _ensure_listener(self):
+        if self._listener_task is None:
+            self._listener_task = asyncio.create_task(self._result_listener())
 
     async def _result_listener(self):
         loop = asyncio.get_running_loop()
@@ -92,6 +95,8 @@ class WorkerPool:
                 w["busy"] = False
 
     async def submit(self, task_data):
+        self._ensure_listener()
+
         # 等待空闲 worker
         while True:
             for w in self.workers:

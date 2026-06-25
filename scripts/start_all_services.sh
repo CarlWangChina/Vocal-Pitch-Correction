@@ -1,0 +1,12 @@
+bash /data/code/PythonProjects/DiffPitcher/dynamic-pitchshift/scripts/start_service_shared.sh 8 p40
+ssh pitchfix@192.168.111.4  "bash /data/code/PythonProjects/DiffPitcher/dynamic-pitchshift/scripts/start_service.sh 4 4"
+ssh pitchfix@192.168.111.6  "bash /data/code/PythonProjects/DiffPitcher/dynamic-pitchshift/scripts/start_service.sh 4 6"
+ssh pitchfix@192.168.111.8  "bash /data/code/PythonProjects/DiffPitcher/dynamic-pitchshift/scripts/start_service.sh 4 8"
+ssh pitchfix@192.168.111.14 "bash /data/code/PythonProjects/DiffPitcher/dynamic-pitchshift/scripts/start_service.sh 4 14"
+ssh pitchfix@192.168.111.10 "bash /data/code/PythonProjects/DiffPitcher/dynamic-pitchshift/scripts/start_service.sh 4 10"
+ssh pitchfix@192.168.111.12 "bash /data/code/PythonProjects/DiffPitcher/dynamic-pitchshift/scripts/start_service.sh 4 12"
+ssh pitchfix@192.168.111.15 "bash /data/code/PythonProjects/DiffPitcher/dynamic-pitchshift/scripts/start_service.sh 4 15"
+ssh pitchfix@192.168.111.30 "bash /data/code/PythonProjects/DiffPitcher/dynamic-pitchshift/scripts/start_service.sh 8 30"
+ssh pitchfix@192.168.111.32 "bash /data/code/PythonProjects/DiffPitcher/dynamic-pitchshift/scripts/start_service.sh 8 32"
+ssh pitchfix@192.168.111.52 "bash /data/code/PythonProjects/DiffPitcher/dynamic-pitchshift/scripts/start_service.sh 8 52"
+ssh pitchfix@192.168.111.33 "bash /data/code/PythonProjects/DiffPitcher/dynamic-pitchshift/scripts/start_service.sh 8 33"
