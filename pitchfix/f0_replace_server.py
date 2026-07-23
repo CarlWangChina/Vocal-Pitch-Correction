@@ -1,41 +1,101 @@
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
-import asyncio
+import base64
 import os
+import shutil
+import subprocess
 import sys
+import tempfile
+
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 from f0_replace_worker import WorkerPool
 
-app = FastAPI()
+pool = None
 
-# 默认 GPU 列表；可通过环境变量 GPU_IDS 覆盖，多个 id 用逗号分隔，例如 GPU_IDS=0,1
-_gpu_ids = [0, 1, 2, 3]
-_env_gpu_ids = os.environ.get("GPU_IDS")
-if _env_gpu_ids:
-    _gpu_ids = [int(x.strip()) for x in _env_gpu_ids.split(",") if x.strip()]
+# ---------- 音频格式检测 ----------
 
-# 当直接用 python 启动本文件时，也支持 --gpu_ids 命令行参数
-if __name__ == "__main__":
-    import argparse
+# 常见音频格式的魔数签名
+_AUDIO_MAGIC_BYTES = [
+    (b"ID3",          ".mp3"),   # MP3 with ID3v2 tag
+    (b"\xff\xfb",     ".mp3"),   # MPEG1 Layer3
+    (b"\xff\xf3",     ".mp3"),   # MPEG2 Layer3
+    (b"\xff\xf2",     ".mp3"),   # MPEG2.5 Layer3
+    (b"\xff\xfa",     ".mp3"),   # MPEG1 Layer2 (less common)
+    (b"RIFF",         ".wav"),   # WAV
+    (b"fLaC",         ".flac"),  # FLAC
+    (b"OggS",         ".ogg"),   # OGG / OPUS
+    (b"\x00\x00\x00\x1c\x66\x74\x79\x70", ".m4a"),  # M4A (MP4 container)
+    (b"\x00\x00\x00\x20\x66\x74\x79\x70", ".m4a"),  # M4A (MP4, 32-byte header)
+    (b"ftyp",         ".m4a"),   # fallback ftyp (MP4 family)
+]
 
-    parser = argparse.ArgumentParser(description="F0 replace server")
-    parser.add_argument(
-        "--gpu_ids",
-        type=int,
-        nargs="+",
-        default=_gpu_ids,
-        help="GPU ids to use (default: 0 1 2 3, or from env GPU_IDS)",
+
+def sniff_audio_extension(raw: bytes) -> str:
+    """根据文件头魔数推断音频文件扩展名，无法识别时返回 .audio。"""
+    for magic, ext in _AUDIO_MAGIC_BYTES:
+        if raw.startswith(magic):
+            return ext
+    # M4A 的 ftyp 不一定在最开头（前面可能有 4/8 字节的 box size+type），
+    # 所以单独检查偏移 4 处的 ftyp
+    if len(raw) >= 8 and raw[4:8] == b"ftyp":
+        return ".m4a"
+    return ".audio"
+
+
+def _ffmpeg_installed() -> bool:
+    """检测 ffmpeg 是否可用。"""
+    return shutil.which("ffmpeg") is not None
+
+
+def convert_to_mp3(wav_bytes: bytes) -> bytes:
+    """使用 ffmpeg 将 WAV 字节流转码为 MP3 字节流 (CBR 320k)。"""
+    if not _ffmpeg_installed():
+        raise RuntimeError("ffmpeg not found on PATH – cannot convert to mp3")
+
+    proc = subprocess.run(
+        [
+            "ffmpeg",
+            "-hide_banner",
+            "-loglevel", "error",
+            "-y",
+            "-f", "wav",          # 输入格式
+            "-i", "pipe:0",       # stdin
+            "-codec:a", "libmp3lame",
+            "-b:a", "320k",
+            "-f", "mp3",          # 输出格式
+            "pipe:1",             # stdout
+        ],
+        input=wav_bytes,
+        capture_output=True,
+        check=True,
     )
-    parser.add_argument("--host", default="0.0.0.0", help="host to bind")
-    parser.add_argument("--port", type=int, default=8000, help="port to bind")
-    args = parser.parse_args()
-    _gpu_ids = args.gpu_ids
+    return proc.stdout
 
-# 8 个 GPU 例子（可以重复使用同一个 GPU，如果你只有1个）
-gpu_ids = _gpu_ids
-pool = WorkerPool(gpu_ids)
 
+# ---------- 生命周期 ----------
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    global pool
+    gpu_ids_env = os.getenv("PITCHFIX_GPU_IDS", "0")
+    gpu_ids = [int(x.strip()) for x in gpu_ids_env.split(",") if x.strip()]
+    if not gpu_ids:
+        gpu_ids = [0]
+
+    pool = WorkerPool(gpu_ids)
+    yield
+
+    if pool is not None:
+        pool.shutdown()
+        pool = None
+
+
+app = FastAPI(lifespan=lifespan)
+
+
+# ---------- 端点 ----------
 
 @app.post("/render")
 async def render_api(request: dict):
@@ -48,13 +108,88 @@ async def render_api(request: dict):
         "shift": 0
     }
     """
+    if pool is None:
+        return {"status": "error", "error": "Worker pool not initialized"}
 
     result = await pool.submit(request)
-
     return result
 
 
-if __name__ == "__main__":
-    import uvicorn
+@app.post("/render_base64")
+async def render_base64_api(request: dict):
+    """
+    接收 base64 编码的音频数据，处理后返回 base64 编码的 mp3。
 
-    uvicorn.run(app, host=args.host, port=args.port)
+    请求示例:
+    {
+        "ref_wave_base64": "<base64 of reference audio>",
+        "wav_wave_base64": "<base64 of user audio>",
+        "shift": 0,
+        ... 其余参数同 /render
+    }
+
+    返回:
+    {
+        "status": "ok",
+        "base64": "<base64 of output mp3>",
+        ... 其余同 /render 的返回字段
+    }
+    """
+    if pool is None:
+        return {"status": "error", "error": "Worker pool not initialized"}
+
+    ref_b64 = request.get("ref_wave_base64")
+    wav_b64 = request.get("wav_wave_base64")
+
+    if not ref_b64 or not wav_b64:
+        return {"status": "error", "error": "ref_wave_base64 and wav_wave_base64 are required"}
+
+    # 解码 base64
+    try:
+        ref_raw = base64.b64decode(ref_b64)
+        wav_raw = base64.b64decode(wav_b64)
+    except Exception as e:
+        return {"status": "error", "error": f"Base64 decode failed: {e}"}
+
+    # 写入临时文件（根据魔数自动添加后缀，方便后续工具识别）
+    tmp_dir = tempfile.mkdtemp(prefix="pitchfix_")
+    ref_path = os.path.join(tmp_dir, f"ref{sniff_audio_extension(ref_raw)}")
+    wav_path = os.path.join(tmp_dir, f"wav{sniff_audio_extension(wav_raw)}")
+    out_path = os.path.join(tmp_dir, "output.wav")
+
+    try:
+        with open(ref_path, "wb") as f:
+            f.write(ref_raw)
+        with open(wav_path, "wb") as f:
+            f.write(wav_raw)
+
+        # 构造 worker 请求（用临时文件路径替代）
+        worker_request = {
+            **{k: v for k, v in request.items()
+               if k not in ("ref_wave_base64", "wav_wave_base64")},
+            "ref_wave_path": ref_path,
+            "wav_wave_path": wav_path,
+            "out_wave_path": out_path,
+        }
+
+        result = await pool.submit(worker_request)
+
+        # 将输出 WAV 转码为 MP3 并 base64 编码
+        if result.get("status") == "ok" and os.path.exists(out_path):
+            with open(out_path, "rb") as f:
+                wav_bytes = f.read()
+
+            mp3_bytes = convert_to_mp3(wav_bytes)
+            result["base64"] = base64.b64encode(mp3_bytes).decode("utf-8")
+        else:
+            result["base64"] = None
+
+        return result
+
+    except subprocess.CalledProcessError as e:
+        return {"status": "error", "error": f"ffmpeg conversion failed: {e.stderr.decode() if e.stderr else str(e)}"}
+    except Exception as e:
+        return {"status": "error", "error": str(e)}
+    finally:
+        # 清理临时文件
+        shutil.rmtree(tmp_dir, ignore_errors=True)

@@ -33,10 +33,12 @@ from samoye.feature_retrieval import (
     FaissIndexRetrieval,
     load_retrieve_index,
 )
-import crepe
+import crepe  # 此时从 SAMOYE_PATH/crepe 加载本地 fork，而不是 pip 的 crepe
 
 class Processor:
-    def __init__(self, device="cuda"):
+    def __init__(self, device=None):
+        if device is None:
+            device = "cuda" if torch.cuda.is_available() else "cpu"
         self.device = device
 
         self.whisper = samoye.whisper_svc.inference.load_model(

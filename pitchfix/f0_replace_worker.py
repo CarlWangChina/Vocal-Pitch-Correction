@@ -11,6 +11,7 @@ import uuid
 from multiprocessing import Process, Queue
 import logging
 import time
+import torch
 
 from utils import loudness_match_ola_lufs
 
@@ -72,9 +73,6 @@ class WorkerPool:
                 "busy": False
             })
 
-    def _ensure_listener(self):
-        if self._listener_task is None:
-            self._listener_task = asyncio.create_task(self._result_listener())
 
     async def _result_listener(self):
         loop = asyncio.get_running_loop()
@@ -94,9 +92,31 @@ class WorkerPool:
             for w in self.workers:
                 w["busy"] = False
 
+    def _ensure_listener(self):
+        if self._listener_task is None:
+            try:
+                loop = asyncio.get_running_loop()
+            except RuntimeError:
+                loop = asyncio.new_event_loop()
+                asyncio.set_event_loop(loop)
+            self._listener_task = asyncio.create_task(self._result_listener())
+
+    def shutdown(self):
+        for w in self.workers:
+            try:
+                w["process"].terminate()
+            except Exception:
+                pass
+        for w in self.workers:
+            try:
+                w["process"].join(timeout=5)
+            except Exception:
+                pass
+        if self._listener_task is not None:
+            self._listener_task.cancel()
+
     async def submit(self, task_data):
         self._ensure_listener()
-
         # 等待空闲 worker
         while True:
             for w in self.workers:
@@ -126,13 +146,18 @@ def worker_main(
     task_queue: Queue,
     result_queue: Queue,
 ):
-    # 绑定 GPU
-    os.environ["CUDA_VISIBLE_DEVICES"] = str(gpu_id)
+    # 自动选择设备：有 CUDA 用 CUDA，否则用 CPU
+    device = "cuda" if torch.cuda.is_available() else "cpu"
 
-    print(f"[Worker {worker_id}] bind to GPU {gpu_id}")
+    # 仅在启用 CUDA 且指定了 GPU 时绑定 GPU
+    if device == "cuda" and gpu_id >= 0:
+        os.environ["CUDA_VISIBLE_DEVICES"] = str(gpu_id)
+        print(f"[Worker {worker_id}] bind to GPU {gpu_id}")
+    else:
+        print(f"[Worker {worker_id}] using CPU")
 
     # 每个进程只初始化一次 Processor
-    processor = Processor(device="cuda")
+    processor = Processor(device=device)
 
     while True:
         task = task_queue.get()
@@ -206,8 +231,11 @@ def worker_main(
                     detection_pitch_shift = pipeline.match_f0(method=task["f0_compare"], available_note_ratio=task.get("available_note_ratio", 0.8))
                     pipeline.apply_f0_delta_to_ref(detection_pitch_shift)
                     process_time["f0_compare"] = time.perf_counter() - start
-                
+
                 start = time.perf_counter()
+                speaker_timestamps = task.get("speaker_timestamps")
+                per_speaker_timbre = task.get("per_speaker_timbre", False)
+                ref_audio_speaker_timestamps = task.get("ref_audio_speaker_timestamps")
                 if isinstance(task["out_wave_path"], list):
                     shifts = task.get("shift")
                     if isinstance(shifts, list) and len(shifts) == len(task["out_wave_path"]):
@@ -215,23 +243,29 @@ def worker_main(
                         for out_path, shift in zip(task["out_wave_path"], shifts):
                             outputs.append((out_path, int(shift)))
                         render_results = pipeline.render_multi_shift(
-                            output=outputs, 
-                            spk_wave_path=task.get("spk_wave_path"), 
+                            output=outputs,
+                            spk_wave_path=task.get("spk_wave_path"),
                             sentences=dtw_results,
                             max_do_render_avg_cost=max_do_render_avg_cost,
                             detection_pitch_shift=detection_pitch_shift,
-                            check_f0=task.get("check_f0", False))
+                            check_f0=task.get("check_f0", False),
+                            speaker_timestamps=speaker_timestamps,
+                            per_speaker_timbre=per_speaker_timbre,
+                            ref_audio_speaker_timestamps=ref_audio_speaker_timestamps)
                     else:
                         raise ValueError("shift should be a list with the same length as out_wave_path when out_wave_path is a list")
                 else:
                     render_results = pipeline.render(
-                        output_path=task["out_wave_path"], 
-                        spk_wave_path=task.get("spk_wave_path"), 
-                        shift=int(task.get("shift", 0)), 
+                        output_path=task["out_wave_path"],
+                        spk_wave_path=task.get("spk_wave_path"),
+                        shift=int(task.get("shift", 0)),
                         sentences=dtw_results,
                         max_do_render_avg_cost=max_do_render_avg_cost,
                         detection_pitch_shift=detection_pitch_shift,
-                        check_f0=task.get("check_f0", False))
+                        check_f0=task.get("check_f0", False),
+                        speaker_timestamps=speaker_timestamps,
+                        per_speaker_timbre=per_speaker_timbre,
+                        ref_audio_speaker_timestamps=ref_audio_speaker_timestamps)
                 process_time["render"] = time.perf_counter() - start
 
                 result_json = {

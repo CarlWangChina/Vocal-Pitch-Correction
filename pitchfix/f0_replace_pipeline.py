@@ -22,7 +22,6 @@ import logging
 import torch
 import sys
 import os
-
 from pedalboard import Limiter
 
 GAIN_DB = -6
@@ -67,6 +66,10 @@ class Pipeline:
         self.sample_rate = processor.samoye_config.data.sampling_rate
         self.vecmatch_debug_probe = []
         self.vecmatch_debug_probe_result = None
+
+        # ---- 保存片段平移 & DTW 匹配关系 ----
+        self.seg_shifts = []       # [(src_begin_sec, src_end_sec, shift_sec), ...]
+        self.f0_map_dtw = None     # f0_map[i]=j: 移位后 ori 的 f0 帧 i → ref 的 f0 帧 j (hop=10ms)
         
     def get_audio_ref(self):
         if self.modified_audio_ref is None:
@@ -101,9 +104,15 @@ class Pipeline:
             yield self.ref_wave_path
         else:
             # logger.info("contextmanager:load modified ref audio")
-            with tempfile.NamedTemporaryFile(suffix=".wav") as f:
-                soundfile.write(f.name, self.get_audio_ref(), self.sample_rate)
-                yield f.name
+            temp_path = None
+            try:
+                with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
+                    temp_path = f.name
+                soundfile.write(temp_path, self.get_audio_ref(), self.sample_rate)
+                yield temp_path
+            finally:
+                if temp_path is not None and os.path.exists(temp_path):
+                    os.remove(temp_path)
 
     @contextmanager
     def get_audio_ori_path(self):
@@ -112,9 +121,15 @@ class Pipeline:
             yield self.ori_wave_path
         else:
             # logger.info("contextmanager:load modified ori audio")
-            with tempfile.NamedTemporaryFile(suffix=".wav") as f:
-                soundfile.write(f.name, self.get_audio_ori(), self.sample_rate)
-                yield f.name
+            temp_path = None
+            try:
+                with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
+                    temp_path = f.name
+                soundfile.write(temp_path, self.get_audio_ori(), self.sample_rate)
+                yield temp_path
+            finally:
+                if temp_path is not None and os.path.exists(temp_path):
+                    os.remove(temp_path)
 
     @staticmethod
     def calc_lufs_per_second(data, rate):
@@ -301,13 +316,13 @@ class Pipeline:
     def get_ori_contact_vec(self):
         if self.contacted_vec_ori is None:
             logger.info("compute ori contacted vec")
-            self.contacted_vec_ori = np.concat([self.get_ori_whisper(), self.get_ori_hubert()], axis=1)
+            self.contacted_vec_ori = np.concatenate([self.get_ori_whisper(), self.get_ori_hubert()], axis=1)
         return self.contacted_vec_ori
     
     def get_ref_contact_vec(self):
         if self.contacted_vec_ref is None:
             logger.info("compute ref contacted vec")
-            self.contacted_vec_ref = np.concat([self.get_ref_whisper(), self.get_ref_hubert()], axis=1)
+            self.contacted_vec_ref = np.concatenate([self.get_ref_whisper(), self.get_ref_hubert()], axis=1)
         return self.contacted_vec_ref
 
     # 执行音频片段复制
@@ -622,6 +637,14 @@ class Pipeline:
                     min(move_space_after, sr))[0])
                 
                 self.copy_segment_in_ori(loud_status[i][0]*sr, loud_status[i][1]*sr, seg_shift)
+
+                # 记录片段平移关系（秒）
+                self.seg_shifts.append((
+                    loud_status[i][0],
+                    loud_status[i][1],
+                    seg_shift / sr,
+                ))
+
         self.f0_ori = None
         self.whisper_ori = None
         self.hubert_ori = None
@@ -932,6 +955,10 @@ class Pipeline:
             debug_probe=vecmatch_debug_probe
         )
         f0_map = dtw_upsample(f0_map)
+
+        # 保存 DTW 匹配关系：f0_map[i]=j → ori f0 帧 i 对应 ref f0 帧 j（hop=10ms）
+        self.f0_map_dtw = list(f0_map)
+
         ref_f0 = self.get_ref_f0()
         tmp_f0 = [(item[0], item[1]) for item in ref_f0]
         for i in range(len(tmp_f0)):
@@ -1098,35 +1125,199 @@ class Pipeline:
 
         return result
 
+    def _ref_to_output_time(self, begin_sec, end_sec):
+        """
+        将 ref 时间戳换算为 output 时间戳。
+
+        换算链:
+          1. ref 时间 → ori 时间（通过 DTW f0_map 的逆映射）
+          2. ori 时间 → output 时间（通过 segment shift）
+
+        由于 DTW 是在 time_shift 之后计算的，f0_map 已包含 shift 的影响，
+        但这里仍显式叠加 seg_shifts 以便在跳过 DTW 的场景也能工作。
+        """
+        f0_hop = 0.01  # f0 帧间隔 10ms
+
+        # ---- Step 1: ref time → ori time via DTW inverse ----
+        if self.f0_map_dtw is not None and len(self.f0_map_dtw) > 0:
+            f0_map = self.f0_map_dtw
+            b_ref_frame = int(begin_sec / f0_hop)
+            e_ref_frame = int(end_sec / f0_hop)
+
+            b_ori_frame = len(f0_map)
+            e_ori_frame = -1
+
+            for i in range(len(f0_map)):
+                j = f0_map[i]
+                if j >= 0 and b_ref_frame <= j <= e_ref_frame:
+                    if i < b_ori_frame:
+                        b_ori_frame = i
+                    if i > e_ori_frame:
+                        e_ori_frame = i
+
+            if b_ori_frame > e_ori_frame:
+                # 未找到匹配，返回原值
+                logger.warning("_ref_to_output_time: no DTW mapping found for [%.2f, %.2f]",
+                               begin_sec, end_sec)
+                b_ori, e_ori = begin_sec, end_sec
+            else:
+                b_ori = b_ori_frame * f0_hop
+                e_ori = (e_ori_frame + 1) * f0_hop  # +1 包含最后一帧
+                # 帧级调试信息
+                ref_val_at_b = f0_map[b_ori_frame] if b_ori_frame < len(f0_map) else -1
+                ref_val_at_e = f0_map[e_ori_frame] if e_ori_frame < len(f0_map) else -1
+                logger.debug(
+                    "_ref_to_output_time DTW: ref frames [%d, %d] → ori frames [%d, %d] "
+                    "(f0_map[%d]=%d, f0_map[%d]=%d)",
+                    b_ref_frame, e_ref_frame, b_ori_frame, e_ori_frame,
+                    b_ori_frame, ref_val_at_b, e_ori_frame, ref_val_at_e)
+        else:
+            # 没有 DTW 数据，假设 ref ≈ ori
+            b_ori, e_ori = begin_sec, end_sec
+
+        # ---- Step 2: ori time → output time via segment shifts ----
+        def _apply_shifts(t):
+            """对给定时间应用片段平移（只取第一个命中的源区间）。"""
+            for src_beg, src_end, s_s in self.seg_shifts:
+                if src_beg <= t < src_end:
+                    return t + s_s
+            return t
+
+        b_out = _apply_shifts(b_ori)
+        e_out = _apply_shifts(e_ori)
+
+        logger.info("_ref_to_output_time: ref [%.2f, %.2f] → ori [%.2f, %.2f] → out [%.2f, %.2f]",
+                    begin_sec, end_sec, b_ori, e_ori, b_out, e_out)
+
+        return b_out, e_out
+
     def render(
             self,
-            output_path, 
+            output_path,
             spk_wave_path=None ,
-            shift=0, 
-            out_f0_image=None, 
+            shift=0,
+            out_f0_image=None,
             sentences=None,
             max_do_render_avg_cost=1,
             detection_pitch_shift=0,
-            check_f0=False):
+            check_f0=False,
+            speaker_timestamps=None,
+            per_speaker_timbre=False,
+            ref_audio_speaker_timestamps=None):
         assert isinstance(output_path, str)
         assert isinstance(shift, int)
         logger.info("rendering:output_path=%s", output_path)
         return self.render_multi_shift(
-            [(output_path, shift)], 
-            spk_wave_path, 
-            out_f0_image, 
-            sentences, 
-            max_do_render_avg_cost, 
+            [(output_path, shift)],
+            spk_wave_path,
+            out_f0_image,
+            sentences,
+            max_do_render_avg_cost,
             detection_pitch_shift,
-            check_f0=check_f0)
+            check_f0=check_f0,
+            speaker_timestamps=speaker_timestamps,
+            per_speaker_timbre=per_speaker_timbre,
+            ref_audio_speaker_timestamps=ref_audio_speaker_timestamps)
     
-    def render_multi_shift(self, output:List[Tuple[str, int]], 
-                           spk_wave_path=None, 
+    def apply_ref_audio_speaker_timestamps(self, ref_audio_speaker_timestamps):
+        """对ref_f0按说话人进行八度对齐，使多说话人的音高范围尽量一致。
+
+        ref_audio_speaker_timestamps 格式: [{"begin": float, "end": float, "role": int}, ...]
+        begin/end 单位为秒，role 为说话人编号。
+        """
+        ref_f0 = self.get_ref_f0()  # [(time_str, f0_value), ...] 每帧10ms
+
+        # 按 role 分组收集有效(非零)f0值
+        speaker_f0_values = {}  # role -> [f0, ...]
+        for ts in ref_audio_speaker_timestamps:
+            begin = ts["begin"]
+            end = ts["end"]
+            role = ts["role"]
+            begin_frame = int(begin * 100)  # 10ms per frame -> 100 frames per second
+            end_frame = int(end * 100)
+            begin_frame = max(0, begin_frame)
+            end_frame = min(len(ref_f0), end_frame)
+
+            if role not in speaker_f0_values:
+                speaker_f0_values[role] = []
+
+            for i in range(begin_frame, end_frame):
+                f0_val = ref_f0[i][1]
+                if f0_val > 0:
+                    speaker_f0_values[role].append(f0_val)
+
+        # 计算每个 speaker 的中位数 f0
+        speaker_medians = {}
+        for role, f0_list in speaker_f0_values.items():
+            if f0_list:
+                speaker_medians[role] = statistics.median(f0_list)
+            else:
+                speaker_medians[role] = None
+
+        # 找到第一个有有效 f0 的 speaker 作为基准
+        speaker_order = []
+        seen = set()
+        for ts in ref_audio_speaker_timestamps:
+            role = ts["role"]
+            if role not in seen:
+                seen.add(role)
+                speaker_order.append(role)
+
+        baseline_median = None
+        baseline_role = None
+        for role in speaker_order:
+            if speaker_medians[role] is not None:
+                baseline_median = speaker_medians[role]
+                baseline_role = role
+                break
+
+        if baseline_median is None:
+            logger.warning("apply_ref_audio_speaker_timestamps: baseline_median is None")
+            return ref_f0
+
+        logger.info("baseline: role=%s, median_f0=%.1f Hz", baseline_role, baseline_median)
+
+        # 计算每个 speaker 需要的八度偏移量 (2^k)
+        speaker_octave_shift = {}
+        for role in speaker_order:
+            if role == baseline_role or speaker_medians[role] is None:
+                speaker_octave_shift[role] = 1.0  # 不缩放
+                continue
+            # 求最接近基准的八度倍数: k = round(log2(baseline / median))
+            k = round(math.log2(baseline_median / speaker_medians[role]))
+            speaker_octave_shift[role] = 2.0 ** k
+            logger.info("  role=%s: median=%.1f Hz -> shift=2^%d=%.3f, out≈%.1f Hz",
+                        role, speaker_medians[role], k, speaker_octave_shift[role],
+                        speaker_medians[role] * speaker_octave_shift[role])
+
+        # 对每个 speaker 的 f0 帧应用八度偏移
+        new_f0 = list(ref_f0)  # 浅拷贝，tuple不可变所以需要重建
+        for ts in ref_audio_speaker_timestamps:
+            role = ts["role"]
+            shift = speaker_octave_shift.get(role, 1.0)
+            if shift == 1.0:
+                continue
+            begin_frame = max(0, int(ts["begin"] * 100))
+            end_frame = min(len(ref_f0), int(ts["end"] * 100))
+            for i in range(begin_frame, end_frame):
+                time_str, f0_val = ref_f0[i]
+                if f0_val > 0:
+                    new_f0[i] = (time_str, int(f0_val * shift))
+                else:
+                    new_f0[i] = (time_str, f0_val)
+
+        return new_f0
+    def render_multi_shift(self, output:List[Tuple[str, int]],
+                           spk_wave_path=None,
                            out_f0_image=None,
                            sentences=None, # 只处理这些句子，格式同do_vec_match_with_sentences的返回值
                            max_do_render_avg_cost=1,
                            detection_pitch_shift=0,
-                           check_f0=False):
+                           check_f0=False,
+                           speaker_timestamps=None,
+                           per_speaker_timbre=False,
+                           ref_audio_speaker_timestamps=None):
+        # ref_audio_speaker_timestamps格式: [{"begin": float, "end": float, "role": int}, ...]，为None时此步骤不进行处理
         result = {}
         if sentences is not None:
             # sentenses_index = [{"begin": item["begin"]*self.sample_rate, "end": item["end"]*self.sample_rate} for item in sentences if item["avg_cost"] <= max_do_render_avg_cost]
@@ -1144,6 +1335,8 @@ class Pipeline:
 
         with self.get_audio_ori_path() as ori_audio:
             target_f0 = self.get_ref_f0()
+            if ref_audio_speaker_timestamps is not None:
+                target_f0 = self.apply_ref_audio_speaker_timestamps(ref_audio_speaker_timestamps)
             f0_tmp = [item[1] for item in target_f0]
             self.f0_max = max(f0_tmp)
             self.f0_min = min(f0_tmp)
@@ -1168,40 +1361,199 @@ class Pipeline:
 
             f0_delta = 0
 
-            if check_f0:
-                # 测试是否出现了倍频的情况
-                res_init = self.processor.generate_batch(
-                    self.get_ori_whisper(),
-                    target_f0,
-                    self.get_ori_hubert(),
-                    [0, -12],
-                    spk
-                )
-                res_map[0] = res_init[0]
-                res_map[-12] = res_init[1]
+            # ── per-speaker octave adjustment ──────────────────────────
+            if speaker_timestamps is not None:
+                logger.info("Applying per-speaker octave shifts for %d segments", len(speaker_timestamps))
 
-                f0_ori = self.get_ori_f0()
-                f0_audio_shift_0 = self.processor.compute_f0_with_time(res_map[0], self.processor.samoye_config.data.sampling_rate)
-                f0_audio_shift_12 = self.processor.compute_f0_with_time(res_map[-12], self.processor.samoye_config.data.sampling_rate)
+                # mapping_to_ref 为 True 时，时间戳视为 ref 时间，先换算为 output 时间
+                converted_ts = []
+                for seg in speaker_timestamps:
+                    begin = seg["begin"]
+                    end = seg["end"]
+                    role = seg["role"]
+                    if seg.get("mapping_to_ref"):
+                        b_out, e_out = self._ref_to_output_time(begin, end)
+                        converted_ts.append({"begin": b_out, "end": e_out, "role": role})
+                    else:
+                        converted_ts.append({"begin": begin, "end": end, "role": role})
 
-                L1_distance_shift_0 = 0
-                L1_distance_shift_12 = 0
+                speaker_timestamps = converted_ts
 
-                for i in range(min(len(f0_ori), len(f0_audio_shift_0), len(f0_audio_shift_12))):
-                    lufs_index = i//100
-                    if lufs_index < len(lufs_avail) and lufs_avail[lufs_index]:
-                        if f0_ori[i][1] > 0 and f0_audio_shift_0[i][1] > 0 and f0_audio_shift_12[i][1] > 0:
-                            f0_ori_value = math.log(f0_ori[i][1])/math.log(2)
-                            f0_audio_shift_0_value = math.log(f0_audio_shift_0[i][1])/math.log(2)
-                            f0_audio_shift_12_value = math.log(f0_audio_shift_12[i][1])/math.log(2)
-                            L1_distance_shift_0 += abs(f0_ori_value - f0_audio_shift_0_value)
-                            L1_distance_shift_12 += abs(f0_ori_value - f0_audio_shift_12_value)
-                
-                if L1_distance_shift_0 > L1_distance_shift_12:
-                    f0_delta = -12
-                else:
-                    f0_delta = 0
-                logger.info("f0_delta=%d L1_distance_shift_0=%f L1_distance_shift_12=%f", f0_delta, L1_distance_shift_0, L1_distance_shift_12)
+                # 以相邻片段为处理单位，向静音点扩展边界
+                # 先独立计算各片段期望边界，再从左往右解决相邻冲突（相邻片段可退让）
+                win_sec = 0.2
+                silence_threshold = -40
+                max_expand = 1.0
+                max_expand_frames = int(max_expand / win_sec)
+
+                vol = compute_window_volume(self.get_audio_ori(), self.sample_rate, win_sec)
+                n_vol = len(vol)
+                is_voice = vol > silence_threshold
+
+                logger.info("silence expand: win=%.1fs thresh=%ddB max=%.1fs n_vol=%d",
+                            win_sec, silence_threshold, max_expand, n_vol)
+
+                n_segs = len(speaker_timestamps)
+                orig = []    # [[begin_idx, end_idx], ...]  原始边界
+                desired = [] # [[begin_idx, end_idx, role], ...]  期望（扩展后）
+
+                for si, seg in enumerate(speaker_timestamps):
+                    bi = int(seg["begin"] / win_sec)
+                    ei = int(seg["end"] / win_sec)
+                    bi = max(0, min(bi, n_vol - 1))
+                    ei = max(0, min(ei, n_vol - 1))
+                    orig.append([bi, ei])
+
+                    # 打印边界附近的音量快照
+                    ctx_left = max(0, bi - 5)
+                    ctx_right = min(n_vol, ei + 5)
+                    vol_snap = "".join(
+                        "▁" if is_voice[k] else "·" for k in range(ctx_left, ctx_right)
+                    )
+                    # logger.info("  seg[%d] role=%d orig=[%.2f,%.2f](idx %d,%d) vol: %s",
+                    #             si, seg["role"],
+                    #             bi * win_sec, ei * win_sec, bi, ei, vol_snap)
+
+                    # 向左扩展（最多 1 秒），遇静音停止
+                    left_limit = max(0, bi - max_expand_frames)
+                    left_stop_reason = "limit"
+                    while bi > left_limit:
+                        if not is_voice[bi - 1]:
+                            left_stop_reason = f"silence at {bi - 1}"
+                            break
+                        bi -= 1
+
+                    # 向右扩展（最多 1 秒），遇静音停止
+                    right_limit = min(n_vol, ei + max_expand_frames)
+                    right_stop_reason = "limit"
+                    while ei < right_limit:
+                        if not is_voice[ei]:
+                            right_stop_reason = f"silence at {ei}"
+                            break
+                        ei += 1
+
+                    # logger.info("         → desired=[%.2f,%.2f](idx %d,%d) L:%s R:%s",
+                    #             bi * win_sec, ei * win_sec, bi, ei,
+                    #             left_stop_reason, right_stop_reason)
+
+                    desired.append([bi, ei, seg["role"]])
+
+                # 从左往右解决相邻冲突：期望边界重叠时，以原始间隙中点为界
+                for i in range(n_segs - 1):
+                    if desired[i][1] >= desired[i + 1][0]:
+                        midpoint = int((orig[i][1] + orig[i + 1][0]) / 2)
+                        logger.info("  conflict seg[%d]/seg[%d]: desired [%d,%d] vs [%d,%d] "
+                                    "→ midpoint=%d (%.2fs)",
+                                    i, i + 1,
+                                    desired[i][1], desired[i + 1][0],
+                                    orig[i][1], orig[i + 1][0],
+                                    midpoint, midpoint * win_sec)
+                        desired[i][1] = midpoint
+                        desired[i + 1][0] = midpoint
+                    else:
+                        logger.info("  no conflict seg[%d]/seg[%d]: desired gap [%d,%d]",
+                                    i, i + 1, desired[i][1], desired[i + 1][0])
+
+                expanded_ts = []
+                for bi, ei, role in desired:
+                    expanded_ts.append({
+                        "begin": bi * win_sec,
+                        "end": ei * win_sec,
+                        "role": role,
+                    })
+
+                speaker_timestamps = expanded_ts
+
+                f0_ori_data = self.get_ori_f0()
+
+                # Step 1: collect F0 data per speaker_id
+                speaker_f0 = {}  # speaker_id -> {"ori": [...], "ref": [...]}
+                speaker_segments = {}  # speaker_id -> [(begin_sec, end_sec, begin_frame, end_frame), ...]
+
+                for seg in speaker_timestamps:
+                    begin_sec, end_sec, speaker_id = seg["begin"], seg["end"], seg["role"]
+                    begin_frame = max(0, int(begin_sec * 100))
+                    end_frame = min(len(f0_ori_data), len(target_f0), int(end_sec * 100))
+
+                    if speaker_id not in speaker_f0:
+                        speaker_f0[speaker_id] = {"ori": [], "ref": []}
+                        speaker_segments[speaker_id] = []
+
+                    speaker_segments[speaker_id].append((begin_sec, end_sec, begin_frame, end_frame))
+
+                    for i in range(begin_frame, end_frame):
+                        lufs_idx = i // 100
+                        if (f0_ori_data[i][1] > 0 and target_f0[i][1] > 0
+                            and lufs_idx < len(lufs_avail) and lufs_avail[lufs_idx]):
+                            speaker_f0[speaker_id]["ori"].append(math.log(f0_ori_data[i][1]) / math.log(2))
+                            speaker_f0[speaker_id]["ref"].append(math.log(target_f0[i][1]) / math.log(2))
+
+                # Step 2: compute ONE octave_shift per speaker
+                speaker_shifts = {}  # speaker_id -> {"delta": float, "octave_shift": int}
+                for speaker_id, f0_data in speaker_f0.items():
+                    if len(f0_data["ori"]) < 2:
+                        speaker_shifts[speaker_id] = {"delta": 0.0, "octave_shift": 0}
+                        continue
+                    delta = best_shift(f0_data["ori"], f0_data["ref"])
+                    oct_shift = round(delta)
+                    speaker_shifts[speaker_id] = {"delta": delta, "octave_shift": int(oct_shift)}
+                    logger.info("Speaker %d: delta=%.4f oct, octave_shift=%d (%d frames)",
+                                speaker_id, delta, oct_shift, len(f0_data["ori"]))
+
+                # Step 3: apply octave shift to target_f0 per segment
+                segment_shifts = []
+                for speaker_id, segs in speaker_segments.items():
+                    oct_shift = speaker_shifts[speaker_id]["octave_shift"]
+                    delta = speaker_shifts[speaker_id]["delta"]
+
+                    for begin_sec, end_sec, begin_frame, end_frame in segs:
+                        if oct_shift != 0:
+                            f0_mult = 2 ** oct_shift
+                            for i in range(begin_frame, end_frame):
+                                if target_f0[i][1] > 0:
+                                    target_f0[i] = (target_f0[i][0], round(target_f0[i][1] * f0_mult))
+
+                        segment_shifts.append({
+                            "begin": begin_sec, "end": end_sec,
+                            "speaker_id": speaker_id,
+                            "delta_octaves": delta,
+                            "octave_shift": oct_shift,
+                        })
+
+                result["segment_shifts"] = segment_shifts
+
+                # ── per-speaker timbre extraction ────────────────────
+                if per_speaker_timbre:
+                    ori_audio_data = self.get_audio_ori()
+                    speaker_spk = {}
+                    temp_files = []
+                    try:
+                        for speaker_id, segs in speaker_segments.items():
+                            chunks = []
+                            for begin_sec, end_sec, _bf, _ef in segs:
+                                b = int(begin_sec * self.sample_rate)
+                                e = int(end_sec * self.sample_rate)
+                                b = max(0, b)
+                                e = min(len(ori_audio_data), e)
+                                if e > b:
+                                    chunks.append(ori_audio_data[b:e])
+                            combined = np.concatenate(chunks) if chunks else ori_audio_data
+                            with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
+                                temp_path = f.name
+                            soundfile.write(temp_path, combined, self.sample_rate)
+                            temp_files.append(temp_path)
+                            speaker_spk[speaker_id] = self.processor.samoye_model.spk_encoder_helper.forward(
+                                [temp_path], infer=True)
+                            speaker_spk[speaker_id] = speaker_spk[speaker_id].to(self.processor.device)
+                            logger.info("Speaker %d timbre: %.2f s audio, %d segments, spk extracted",
+                                        speaker_id, len(combined) / self.sample_rate, len(segs))
+                    finally:
+                        for p in temp_files:
+                            if os.path.exists(p):
+                                os.remove(p)
+                    # result["speaker_spk"] = {
+                    #     sid: emb.cpu().detach().numpy().tolist() for sid, emb in speaker_spk.items()
+                    # }
 
             render_out_status = []
             ori_audio_shifted = self.get_audio_ori()
@@ -1216,13 +1568,39 @@ class Pipeline:
                 if current_shift in res_map:
                     res = res_map[current_shift]
                 else:
-                    res = self.processor.generate_batch(
-                        self.get_ori_whisper(),
-                        target_f0,
-                        self.get_ori_hubert(),
-                        [current_shift],
-                        spk
-                    )[0]
+                    if per_speaker_timbre:
+                        logger.info("Generating audio with per-speaker timbre for shift %.2f", current_shift)
+                        res = None
+                        for k,v in speaker_spk.items():
+                            logger.info("Render speaker %s ", k)
+                            if res is None:
+                                res = self.processor.generate_batch(
+                                    self.get_ori_whisper(),
+                                    target_f0,
+                                    self.get_ori_hubert(),
+                                    [current_shift],
+                                    v
+                                )[0]
+                            else:
+                                res_spk = self.processor.generate_batch(
+                                    self.get_ori_whisper(),
+                                    target_f0,
+                                    self.get_ori_hubert(),
+                                    [current_shift],
+                                    v
+                                )[0]
+                                for begin_sec, end_sec, _bf, _ef in speaker_segments[k]:
+                                    self.copy_segment_inplace(
+                                        res_spk, res, self.sample_rate,
+                                        begin_sec * self.sample_rate, end_sec * self.sample_rate)
+                    else:
+                        res = self.processor.generate_batch(
+                            self.get_ori_whisper(),
+                            target_f0,
+                            self.get_ori_hubert(),
+                            [current_shift],
+                            spk
+                        )[0]
                 if sentences is not None:
                     for seg in complement_segments:
                         b_new, e_new = self.copy_segment_inplace(ori_audio_shifted, res, self.sample_rate, seg["begin"], seg["end"])
@@ -1281,7 +1659,10 @@ def render(
         time_shift="auto",
         spk_wave_path=None,
         dtw_match="whisper",
-        sentences=None
+        sentences=None,
+        speaker_timestamps=None,
+        per_speaker_timbre=False,
+        ref_audio_speaker_timestamps=None,
     ):
     logger.info("call F0ReplacePipeline")
     detection_pitch_shift = 0
@@ -1300,7 +1681,9 @@ def render(
         detection_pitch_shift = pipeline.match_f0(method=f0_compare, available_note_ratio=available_note_ratio)
         logger.info("detected pitch_shift=%s", detection_pitch_shift)
         pipeline.apply_f0_delta_to_ref(detection_pitch_shift)
-    result = pipeline.render(output_path=out_wave_path, spk_wave_path=spk_wave_path, shift=shift, sentences=dtw_results)
+    result = pipeline.render(output_path=out_wave_path, spk_wave_path=spk_wave_path, shift=shift, sentences=dtw_results,
+                             speaker_timestamps=speaker_timestamps, per_speaker_timbre=per_speaker_timbre,
+                             ref_audio_speaker_timestamps=ref_audio_speaker_timestamps)
     print("avg_cost:", avg_cost)
     print("dtw_results:", dtw_results)
     print("result:", result)
