@@ -193,3 +193,96 @@ async def render_base64_api(request: dict):
     finally:
         # 清理临时文件
         shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+# ---------- 修音旁路专用端点：服务端自行读取 NFS 参考音频 ----------
+
+def _ref_audio_path_from_music_id(music_id: str) -> str:
+    """根据 music_id 构建伴奏参考音频路径（与 VoiceDealProcessor 一致）。"""
+    mid = str(music_id)
+    return f"/data/nfs/vocals_2/{mid[:2]}/{mid[2:4]}/{mid}.m4a"
+
+
+@app.post("/render_by_music_id")
+async def render_by_music_id_api(request: dict):
+    """
+    修音旁路专用端点：调用方只需传 music_id + 用户音频 base64，
+    服务端自行从 NFS 读取参考伴奏。
+
+    请求示例:
+    {
+        "music_id": "12345678",
+        "wav_wave_base64": "<base64 of user audio>",
+        "shift": 0,
+        "dtw_match": "contact",
+        "max_do_render_avg_cost": 0.28
+    }
+
+    返回:
+    {
+        "status": "ok",
+        "base64": "<base64 of output mp3>",
+        ...
+    }
+    """
+    if pool is None:
+        return {"status": "error", "error": "Worker pool not initialized"}
+
+    music_id = str(request.get("music_id", "")).strip()
+    wav_b64 = request.get("wav_wave_base64")
+
+    if not music_id:
+        return {"status": "error", "error": "music_id is required"}
+    if not wav_b64:
+        return {"status": "error", "error": "wav_wave_base64 is required"}
+
+    # 查找 NFS 参考音频
+    ref_path = _ref_audio_path_from_music_id(music_id)
+    if not os.path.isfile(ref_path):
+        return {"status": "error", "error": f"Reference audio not found (music_id={music_id}): {ref_path}"}
+
+    # 解码用户音频 base64
+    try:
+        wav_raw = base64.b64decode(wav_b64)
+    except Exception as e:
+        return {"status": "error", "error": f"Base64 decode failed: {e}"}
+
+    # 写入临时文件
+    tmp_dir = tempfile.mkdtemp(prefix="pitchfix_")
+    wav_path = os.path.join(tmp_dir, f"wav{sniff_audio_extension(wav_raw)}")
+    out_path = os.path.join(tmp_dir, "output.wav")
+
+    try:
+        with open(wav_path, "wb") as f:
+            f.write(wav_raw)
+
+        # 构造 worker 请求（ref 直接用 NFS 路径，wav 用临时文件）
+        worker_request = {
+            **{k: v for k, v in request.items()
+               if k not in ("music_id", "wav_wave_base64")},
+            "ref_wave_path": ref_path,
+            "wav_wave_path": wav_path,
+            "out_wave_path": out_path,
+        }
+
+        result = await pool.submit(worker_request)
+
+        # 将输出 WAV 转码为 MP3 并 base64 编码
+        if result.get("status") == "ok" and os.path.exists(out_path):
+            with open(out_path, "rb") as f:
+                wav_bytes = f.read()
+
+            mp3_bytes = convert_to_mp3(wav_bytes)
+            result["base64"] = base64.b64encode(mp3_bytes).decode("utf-8")
+        else:
+            result["base64"] = None
+
+        return result
+
+    except subprocess.CalledProcessError as e:
+        return {"status": "error", "error": f"ffmpeg conversion failed: {e.stderr.decode() if e.stderr else str(e)}"}
+    except Exception as e:
+        return {"status": "error", "error": str(e)}
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
