@@ -200,7 +200,11 @@ async def render_base64_api(request: dict):
 def _ref_audio_path_from_music_id(music_id: str) -> str:
     """根据 music_id 构建伴奏参考音频路径（与 VoiceDealProcessor 一致）。"""
     mid = str(music_id)
-    return f"/data/nfs/vocals_2/{mid[:2]}/{mid[2:4]}/{mid}.m4a"
+    base = os.environ.get(
+        "TUNE_REF_AUDIO_BASE",
+        "/data/nfs/vocals_2",
+    )
+    return os.path.join(base, mid[:2], mid[2:4], f"{mid}.m4a")
 
 
 @app.post("/render_by_music_id")
