@@ -201,6 +201,7 @@ def worker_main(
                 render_results = None
                 max_do_f0_match_avg_cost = 1
                 max_do_render_avg_cost = 1
+                use_ref_features = task.get("use_ref_features", True)
                 if task.get("dtw_match") in ["whisper", "hubert", "mix", "contact"]:
                     start = time.perf_counter()
                     sentences = task.get("sentences")
@@ -212,11 +213,11 @@ def worker_main(
                         sentences = [[float(item[0]), float(item[1])] for item in sentences]
                     logger.info(f"do vec match with {task['dtw_match']}")
                     if task.get("force_dtw", False):
-                        avg_cost, dtw_results = pipeline.full_vec_match(task["dtw_match"], sentences=sentences)
+                        avg_cost, dtw_results = pipeline.full_vec_match(task["dtw_match"], sentences=sentences, apply_to_ref=not use_ref_features)
                         dtw_status = True
                     else:
                         try:
-                            avg_cost, dtw_results = pipeline.full_vec_match(task["dtw_match"], sentences=sentences)
+                            avg_cost, dtw_results = pipeline.full_vec_match(task["dtw_match"], sentences=sentences, apply_to_ref=not use_ref_features)
                             dtw_status = True
                         except Exception as e:
                             logger.error(f"Error in do_vec_match: {e}")
@@ -228,7 +229,7 @@ def worker_main(
                 if task.get("f0_compare") in ["L1", "mean", "median", "kmeans"]:
                     logger.info(f"compare f0 with {task['f0_compare']}")
                     start = time.perf_counter()
-                    detection_pitch_shift = pipeline.match_f0(method=task["f0_compare"], available_note_ratio=task.get("available_note_ratio", 0.8))
+                    detection_pitch_shift = pipeline.match_f0(method=task["f0_compare"], available_note_ratio=task.get("available_note_ratio", 0.8), force_octave=task.get("force_octave", True))
                     pipeline.apply_f0_delta_to_ref(detection_pitch_shift)
                     process_time["f0_compare"] = time.perf_counter() - start
 
@@ -251,7 +252,8 @@ def worker_main(
                             check_f0=task.get("check_f0", False),
                             speaker_timestamps=speaker_timestamps,
                             per_speaker_timbre=per_speaker_timbre,
-                            ref_audio_speaker_timestamps=ref_audio_speaker_timestamps)
+                            ref_audio_speaker_timestamps=ref_audio_speaker_timestamps,
+                            use_ref_features=use_ref_features)
                     else:
                         raise ValueError("shift should be a list with the same length as out_wave_path when out_wave_path is a list")
                 else:
@@ -265,7 +267,8 @@ def worker_main(
                         check_f0=task.get("check_f0", False),
                         speaker_timestamps=speaker_timestamps,
                         per_speaker_timbre=per_speaker_timbre,
-                        ref_audio_speaker_timestamps=ref_audio_speaker_timestamps)
+                        ref_audio_speaker_timestamps=ref_audio_speaker_timestamps,
+                        use_ref_features=use_ref_features)
                 process_time["render"] = time.perf_counter() - start
 
                 result_json = {

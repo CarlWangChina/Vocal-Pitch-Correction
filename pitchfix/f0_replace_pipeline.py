@@ -379,7 +379,7 @@ class Pipeline:
         self.hubert_ori = None
     
     # 执行f0匹配
-    def match_f0(self, method="L1", available_note_ratio=0, f0_image_out_path=None, dump_peaks=False):
+    def match_f0(self, method="L1", available_note_ratio=0, f0_image_out_path=None, dump_peaks=False, force_octave=False):
         logger.info("match f0 method=%s", method)
 
         lufs_avail = self.get_second_available_lufs()
@@ -488,6 +488,11 @@ class Pipeline:
             plt.title('Array Comparison')
             plt.savefig(f0_image_out_path)
             plt.close()
+
+        if force_octave:
+            orig_delta = f0_delta
+            f0_delta = round(f0_delta)
+            logger.info("force_octave: rounded delta from %.4f → %d octaves", orig_delta, f0_delta)
 
         return f0_delta
 
@@ -816,7 +821,7 @@ class Pipeline:
             "status": "success"
         }
 
-    def full_vec_match(self, use_vector="hubert", sentences=None): #可选用hubert还是whisper
+    def full_vec_match(self, use_vector="hubert", sentences=None, apply_to_ref=True): #可选用hubert还是whisper
         logger.info("do vec_match:use_vector=%s", use_vector)
         
         if use_vector == "hubert":
@@ -959,16 +964,17 @@ class Pipeline:
         # 保存 DTW 匹配关系：f0_map[i]=j → ori f0 帧 i 对应 ref f0 帧 j（hop=10ms）
         self.f0_map_dtw = list(f0_map)
 
-        ref_f0 = self.get_ref_f0()
-        tmp_f0 = [(item[0], item[1]) for item in ref_f0]
-        for i in range(len(tmp_f0)):
-            if i<len(f0_map):
-                mapping_value = f0_map[i]
-                if mapping_value >= 0 and mapping_value < len(tmp_f0):
-                    # print(tmp_f0[i], ref_f0[mapping_value])
-                    tmp_f0[i] = (tmp_f0[i][0], ref_f0[mapping_value][1])
-        logger.info("f0_ref update")
-        self.f0_ref = tmp_f0 # f0_ref是真正参与计算的f0
+        if apply_to_ref:
+            ref_f0 = self.get_ref_f0()
+            tmp_f0 = [(item[0], item[1]) for item in ref_f0]
+            for i in range(len(tmp_f0)):
+                if i<len(f0_map):
+                    mapping_value = f0_map[i]
+                    if mapping_value >= 0 and mapping_value < len(tmp_f0):
+                        # print(tmp_f0[i], ref_f0[mapping_value])
+                        tmp_f0[i] = (tmp_f0[i][0], ref_f0[mapping_value][1])
+            logger.info("f0_ref update")
+            self.f0_ref = tmp_f0 # f0_ref是真正参与计算的f0
 
         if sentences is None:
             result_seg_status = None
@@ -1203,7 +1209,8 @@ class Pipeline:
             check_f0=False,
             speaker_timestamps=None,
             per_speaker_timbre=False,
-            ref_audio_speaker_timestamps=None):
+            ref_audio_speaker_timestamps=None,
+            use_ref_features=False):
         assert isinstance(output_path, str)
         assert isinstance(shift, int)
         logger.info("rendering:output_path=%s", output_path)
@@ -1217,7 +1224,8 @@ class Pipeline:
             check_f0=check_f0,
             speaker_timestamps=speaker_timestamps,
             per_speaker_timbre=per_speaker_timbre,
-            ref_audio_speaker_timestamps=ref_audio_speaker_timestamps)
+            ref_audio_speaker_timestamps=ref_audio_speaker_timestamps,
+            use_ref_features=use_ref_features)
     
     def apply_ref_audio_speaker_timestamps(self, ref_audio_speaker_timestamps):
         """对ref_f0按说话人进行八度对齐，使多说话人的音高范围尽量一致。
@@ -1316,7 +1324,8 @@ class Pipeline:
                            check_f0=False,
                            speaker_timestamps=None,
                            per_speaker_timbre=False,
-                           ref_audio_speaker_timestamps=None):
+                           ref_audio_speaker_timestamps=None,
+                           use_ref_features=False):
         # ref_audio_speaker_timestamps格式: [{"begin": float, "end": float, "role": int}, ...]，为None时此步骤不进行处理
         result = {}
         if sentences is not None:
@@ -1575,17 +1584,17 @@ class Pipeline:
                             logger.info("Render speaker %s ", k)
                             if res is None:
                                 res = self.processor.generate_batch(
-                                    self.get_ori_whisper(),
+                                    self.get_ref_whisper() if use_ref_features else self.get_ori_whisper(),
                                     target_f0,
-                                    self.get_ori_hubert(),
+                                    self.get_ref_hubert() if use_ref_features else self.get_ori_hubert(),
                                     [current_shift],
                                     v
                                 )[0]
                             else:
                                 res_spk = self.processor.generate_batch(
-                                    self.get_ori_whisper(),
+                                    self.get_ref_whisper() if use_ref_features else self.get_ori_whisper(),
                                     target_f0,
-                                    self.get_ori_hubert(),
+                                    self.get_ref_hubert() if use_ref_features else self.get_ori_hubert(),
                                     [current_shift],
                                     v
                                 )[0]
@@ -1595,9 +1604,9 @@ class Pipeline:
                                         begin_sec * self.sample_rate, end_sec * self.sample_rate)
                     else:
                         res = self.processor.generate_batch(
-                            self.get_ori_whisper(),
+                            self.get_ref_whisper() if use_ref_features else self.get_ori_whisper(),
                             target_f0,
-                            self.get_ori_hubert(),
+                            self.get_ref_hubert() if use_ref_features else self.get_ori_hubert(),
                             [current_shift],
                             spk
                         )[0]
@@ -1663,6 +1672,8 @@ def render(
         speaker_timestamps=None,
         per_speaker_timbre=False,
         ref_audio_speaker_timestamps=None,
+        force_octave=False,
+        use_ref_features=False,
     ):
     logger.info("call F0ReplacePipeline")
     detection_pitch_shift = 0
@@ -1676,14 +1687,15 @@ def render(
     if time_shift is not None:
         pipeline.time_shift(time_shift=="seg")
     if dtw_match is not None:
-        avg_cost, dtw_results = pipeline.full_vec_match(dtw_match, sentences=sentences)
+        avg_cost, dtw_results = pipeline.full_vec_match(dtw_match, sentences=sentences, apply_to_ref=not use_ref_features)
     if f0_compare is not None:
-        detection_pitch_shift = pipeline.match_f0(method=f0_compare, available_note_ratio=available_note_ratio)
+        detection_pitch_shift = pipeline.match_f0(method=f0_compare, available_note_ratio=available_note_ratio, force_octave=force_octave)
         logger.info("detected pitch_shift=%s", detection_pitch_shift)
         pipeline.apply_f0_delta_to_ref(detection_pitch_shift)
     result = pipeline.render(output_path=out_wave_path, spk_wave_path=spk_wave_path, shift=shift, sentences=dtw_results,
                              speaker_timestamps=speaker_timestamps, per_speaker_timbre=per_speaker_timbre,
-                             ref_audio_speaker_timestamps=ref_audio_speaker_timestamps)
+                             ref_audio_speaker_timestamps=ref_audio_speaker_timestamps,
+                             use_ref_features=use_ref_features)
     print("avg_cost:", avg_cost)
     print("dtw_results:", dtw_results)
     print("result:", result)
