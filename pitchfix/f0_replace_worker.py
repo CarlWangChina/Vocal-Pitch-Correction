@@ -5,13 +5,11 @@ from multiprocessing import Queue
 import librosa
 import soundfile
 import pyloudnorm as pyln
-from f0_replace_pipeline import render, Processor, Pipeline  # 替换为你的模块路径
 import asyncio
 import uuid
 from multiprocessing import Process, Queue
 import logging
 import time
-import torch
 
 from utils import loudness_match_ola_lufs
 
@@ -146,12 +144,18 @@ def worker_main(
     task_queue: Queue,
     result_queue: Queue,
 ):
+    # 仅在启用 CUDA 且指定了 GPU 时绑定 GPU
+    if gpu_id >= 0:
+        os.environ["CUDA_VISIBLE_DEVICES"] = str(gpu_id)
+
+    # 延后导入 Torch 和 Processor，确保 CUDA_VISIBLE_DEVICES 先生效
+    import torch
+    from f0_replace_pipeline import render, Processor, Pipeline
+
     # 自动选择设备：有 CUDA 用 CUDA，否则用 CPU
     device = "cuda" if torch.cuda.is_available() else "cpu"
 
-    # 仅在启用 CUDA 且指定了 GPU 时绑定 GPU
-    if device == "cuda" and gpu_id >= 0:
-        os.environ["CUDA_VISIBLE_DEVICES"] = str(gpu_id)
+    if device == "cuda":
         print(f"[Worker {worker_id}] bind to GPU {gpu_id}")
     else:
         print(f"[Worker {worker_id}] using CPU")
