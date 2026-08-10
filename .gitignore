@@ -24,3 +24,4 @@ data/tmp/*
 node_modules/*
 release_build*
 *.log
+*.csv

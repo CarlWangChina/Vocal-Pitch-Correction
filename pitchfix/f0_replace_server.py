@@ -199,6 +199,43 @@ async def render_base64_api(request: dict):
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
+# ---------- 修音旁路：低质量阈值时跳过修音，原音频直出 ----------
+
+# max_do_render_avg_cost 低于此值时，跳过修音处理，直接返回原音频
+MIN_DO_RENDER_AVG_COST = float(
+    os.environ.get("TUNE_MIN_DO_RENDER_AVG_COST", "0.2")
+)
+
+
+def _any_to_mp3(raw_bytes: bytes) -> bytes:
+    """使用 ffmpeg 将任意音频格式转码为 MP3 (CBR 320k)。"""
+    if not _ffmpeg_installed():
+        raise RuntimeError("ffmpeg not found on PATH – cannot convert to mp3")
+    suffix = sniff_audio_extension(raw_bytes)
+    with tempfile.NamedTemporaryFile(
+        suffix=suffix, delete=False
+    ) as f:
+        f.write(raw_bytes)
+        tmp_in = f.name
+    try:
+        proc = subprocess.run(
+            [
+                "ffmpeg",
+                "-hide_banner", "-loglevel", "error", "-y",
+                "-i", tmp_in,
+                "-codec:a", "libmp3lame",
+                "-b:a", "320k",
+                "-f", "mp3",
+                "pipe:1",
+            ],
+            capture_output=True,
+            check=True,
+        )
+        return proc.stdout
+    finally:
+        os.unlink(tmp_in)
+
+
 # ---------- 修音旁路专用端点：服务端解析并缓存参考音频 ----------
 
 def _ref_audio_location_from_music_id(music_id: str) -> str:
@@ -300,6 +337,20 @@ async def render_by_music_id_api(request: dict):
         wav_raw = base64.b64decode(wav_b64)
     except Exception as e:
         return {"status": "error", "error": f"Base64 decode failed: {e}"}
+
+    # 低质量阈值：跳过修音，原音频直出
+    max_cost = float(request.get("max_do_render_avg_cost", 0.28))
+    if max_cost < MIN_DO_RENDER_AVG_COST:
+        try:
+            mp3_bytes = await asyncio.to_thread(_any_to_mp3, wav_raw)
+            return {
+                "status": "ok",
+                "base64": base64.b64encode(mp3_bytes).decode("utf-8"),
+                "bypass": True,
+                "bypass_reason": f"max_do_render_avg_cost ({max_cost}) < threshold ({MIN_DO_RENDER_AVG_COST})",
+            }
+        except Exception as e:
+            return {"status": "error", "error": f"Bypass audio conversion failed: {e}"}
 
     # 写入临时文件
     tmp_dir = tempfile.mkdtemp(prefix="pitchfix_")
