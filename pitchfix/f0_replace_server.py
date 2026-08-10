@@ -79,7 +79,7 @@ def convert_to_mp3(wav_bytes: bytes) -> bytes:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global pool
-    gpu_ids_env = os.getenv("PITCHFIX_GPU_IDS", "0")
+    gpu_ids_env = os.getenv("PITCHFIX_GPU_IDS") or os.getenv("GPU_IDS", "0")  # 兼容环境变量名
     gpu_ids = [int(x.strip()) for x in gpu_ids_env.split(",") if x.strip()]
     if not gpu_ids:
         gpu_ids = [0]
