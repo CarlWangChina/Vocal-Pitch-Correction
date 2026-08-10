@@ -1,16 +1,20 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
+import asyncio
 import base64
 import os
+import pathlib
 import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.parse
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 from f0_replace_worker import WorkerPool
+from align_support import AlignmentResourceCache
 
 pool = None
 
@@ -195,23 +199,74 @@ async def render_base64_api(request: dict):
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
-# ---------- 修音旁路专用端点：服务端自行读取 NFS 参考音频 ----------
+# ---------- 修音旁路专用端点：服务端解析并缓存参考音频 ----------
 
-def _ref_audio_path_from_music_id(music_id: str) -> str:
-    """根据 music_id 构建伴奏参考音频路径（与 VoiceDealProcessor 一致）。"""
+def _ref_audio_location_from_music_id(music_id: str) -> str:
+    """根据 music_id 构建本地路径或 HTTP URL。
+
+    支持 TUNE_REF_AUDIO_BASE 配置为本地 NFS 路径或 CDN HTTP URL。
+    """
     mid = str(music_id)
     base = os.environ.get(
         "TUNE_REF_AUDIO_BASE",
         "/data/nfs/vocals_2",
+    ).rstrip("/")
+    relative = f"{mid[:2]}/{mid[2:4]}/{mid}.m4a"
+    if urllib.parse.urlparse(base).scheme in {"http", "https"}:
+        return f"{base}/{relative}"
+    return os.path.join(base, relative)
+
+
+def _materialize_reference(music_id: str, destination: pathlib.Path) -> str:
+    """Resolve one reference, reusing the bounded alignment LFU cache for HTTP."""
+    location = _ref_audio_location_from_music_id(music_id)
+    if urllib.parse.urlparse(location).scheme not in {"http", "https"}:
+        if not os.path.isfile(location) or os.path.getsize(location) <= 0:
+            raise FileNotFoundError(
+                f"Reference audio not found (music_id={music_id}): {location}"
+            )
+        return location
+
+    cache = AlignmentResourceCache(
+        root=pathlib.Path(
+            os.environ.get("TUNE_REF_CACHE_DIR", "/var/cache/v10-align")
+        ),
+        max_bytes=int(
+            os.environ.get(
+                "TUNE_REF_CACHE_MAX_BYTES",
+                str(5 * 1024 * 1024 * 1024),
+            )
+        ),
+        min_free_bytes=int(
+            os.environ.get(
+                "TUNE_REF_CACHE_MIN_FREE_BYTES",
+                str(1024 * 1024 * 1024),
+            )
+        ),
+        lock_timeout_seconds=float(
+            os.environ.get("TUNE_REF_CACHE_LOCK_TIMEOUT_SECONDS", "2")
+        ),
     )
-    return os.path.join(base, mid[:2], mid[2:4], f"{mid}.m4a")
+    timeout_seconds = float(
+        os.environ.get("TUNE_REF_DOWNLOAD_TIMEOUT_SECONDS", "120")
+    )
+    resolved, _, _ = cache.fetch_to(
+        location,
+        destination,
+        timeout_seconds,
+    )
+    if not resolved.is_file() or resolved.stat().st_size <= 0:
+        raise RuntimeError(
+            f"Reference audio download is empty (music_id={music_id}): {location}"
+        )
+    return str(resolved)
 
 
 @app.post("/render_by_music_id")
 async def render_by_music_id_api(request: dict):
     """
     修音旁路专用端点：调用方只需传 music_id + 用户音频 base64，
-    服务端自行从 NFS 读取参考伴奏。
+    服务端自行从本地目录或 HTTP 下载参考伴奏；HTTP 资源复用 5 GiB LFU 缓存。
 
     请求示例:
     {
@@ -240,11 +295,6 @@ async def render_by_music_id_api(request: dict):
     if not wav_b64:
         return {"status": "error", "error": "wav_wave_base64 is required"}
 
-    # 查找 NFS 参考音频
-    ref_path = _ref_audio_path_from_music_id(music_id)
-    if not os.path.isfile(ref_path):
-        return {"status": "error", "error": f"Reference audio not found (music_id={music_id}): {ref_path}"}
-
     # 解码用户音频 base64
     try:
         wav_raw = base64.b64decode(wav_b64)
@@ -257,10 +307,15 @@ async def render_by_music_id_api(request: dict):
     out_path = os.path.join(tmp_dir, "output.wav")
 
     try:
+        ref_path = await asyncio.to_thread(
+            _materialize_reference,
+            music_id,
+            pathlib.Path(tmp_dir) / f"ref_{music_id}.m4a",
+        )
         with open(wav_path, "wb") as f:
             f.write(wav_raw)
 
-        # 构造 worker 请求（ref 直接用 NFS 路径，wav 用临时文件）
+        # 构造 worker 请求（ref 为本地路径或缓存的任务级硬链接）
         worker_request = {
             **{k: v for k, v in request.items()
                if k not in ("music_id", "wav_wave_base64")},
@@ -289,4 +344,3 @@ async def render_by_music_id_api(request: dict):
         return {"status": "error", "error": str(e)}
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
-
