@@ -209,19 +209,19 @@ def worker_main(
                 if task.get("dtw_match") in ["whisper", "hubert", "mix", "contact"]:
                     start = time.perf_counter()
                     sentences = task.get("sentences")
-                    max_do_f0_match_avg_cost = float(task.get("max_do_vec_match_avg_cost", auto_dtw_config.get(task["dtw_match"], {}).get("max_do_vec_match_avg_cost", 1)))
+                    max_do_f0_match_avg_cost = float(task.get("max_do_vec_match_avg_cost", auto_dtw_config.get(task.get("dtw_match", "contact"), {}).get("max_do_vec_match_avg_cost", 1)))
                     
                     if not isinstance(sentences, list):
                         sentences = None
                     else:
                         sentences = [[float(item[0]), float(item[1])] for item in sentences]
-                    logger.info(f"do vec match with {task['dtw_match']}")
+                    logger.info(f"do vec match with {task.get('dtw_match', 'contact')}")
                     if task.get("force_dtw", False):
-                        avg_cost, dtw_results = pipeline.full_vec_match(task["dtw_match"], sentences=sentences, apply_to_ref=not use_ref_features)
+                        avg_cost, dtw_results = pipeline.full_vec_match(task.get("dtw_match", "contact"), sentences=sentences, apply_to_ref=not use_ref_features)
                         dtw_status = True
                     else:
                         try:
-                            avg_cost, dtw_results = pipeline.full_vec_match(task["dtw_match"], sentences=sentences, apply_to_ref=not use_ref_features)
+                            avg_cost, dtw_results = pipeline.full_vec_match(task.get("dtw_match", "contact"), sentences=sentences, apply_to_ref=not use_ref_features)
                             dtw_status = True
                         except Exception as e:
                             logger.error(f"Error in do_vec_match: {e}")
@@ -229,7 +229,7 @@ def worker_main(
                             dtw_status = False
                     process_time["vec_match"] = time.perf_counter() - start
 
-                max_do_render_avg_cost = float(task.get("max_do_render_avg_cost", auto_dtw_config.get(task["dtw_match"], {}).get("max_do_render_avg_cost", 1)))
+                max_do_render_avg_cost = float(task.get("max_do_render_avg_cost", auto_dtw_config.get(task.get("dtw_match", "contact"), {}).get("max_do_render_avg_cost", 1)))
                 if task.get("f0_compare") in ["L1", "mean", "median", "kmeans"]:
                     logger.info(f"compare f0 with {task['f0_compare']}")
                     start = time.perf_counter()

@@ -246,7 +246,7 @@ def _ref_audio_location_from_music_id(music_id: str) -> str:
     mid = str(music_id)
     base = os.environ.get(
         "TUNE_REF_AUDIO_BASE",
-        "/data/nfs/vocals_2",
+        "https://nfsfile.meiktv.com/data/nfs/vocals_3",
     ).rstrip("/")
     relative = f"{mid[:2]}/{mid[2:4]}/{mid}.m4a"
     if urllib.parse.urlparse(base).scheme in {"http", "https"}:
