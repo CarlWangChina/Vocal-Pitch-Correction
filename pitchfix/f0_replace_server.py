@@ -340,6 +340,12 @@ async def render_by_music_id_api(request: dict):
 
     # 低质量阈值：跳过修音，原音频直出
     max_cost = float(request.get("max_do_render_avg_cost", 0.28))
+    import logging as _logging
+    _logging.getLogger("pitchfix.bypass").warning(
+        "render_by_music_id music_id=%s max_do_render_avg_cost=%s "
+        "MIN_DO_RENDER_AVG_COST=%s bypass=%s",
+        music_id, max_cost, MIN_DO_RENDER_AVG_COST, max_cost < MIN_DO_RENDER_AVG_COST,
+    )
     if max_cost < MIN_DO_RENDER_AVG_COST:
         try:
             mp3_bytes = await asyncio.to_thread(_any_to_mp3, wav_raw)

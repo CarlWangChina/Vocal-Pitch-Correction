@@ -19,6 +19,7 @@ import sqlite3
 import subprocess
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
@@ -213,6 +214,146 @@ def _is_http(value: str) -> bool:
     return urllib.parse.urlparse(value).scheme.lower() in {"http", "https"}
 
 
+def _sign_resource_url(url: str) -> str:
+    """Apply CDN URL-auth method A without changing cache keys or logs."""
+    secret = os.environ.get("V10_RESOURCE_AUTH_SECRET", "").strip()
+    if not secret:
+        return url
+
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme.lower() not in {"http", "https"}:
+        return url
+
+    auth_domain = os.environ.get(
+        "V10_RESOURCE_AUTH_DOMAIN", ""
+    ).strip().lower()
+    if auth_domain and (parsed.hostname or "").lower() != auth_domain:
+        return url
+
+    path = parsed.path or "/"
+    timestamp = int(time.time())
+    rand = os.environ.get("V10_RESOURCE_AUTH_RAND", "rand")
+    uid = os.environ.get("V10_RESOURCE_AUTH_UID", "imagex")
+    sign_param = os.environ.get(
+        "V10_RESOURCE_AUTH_SIGN_PARAM", "sign"
+    ).strip() or "sign"
+    sign_text = f"{path}-{timestamp}-{rand}-{uid}-{secret}"
+    signature = hashlib.md5(sign_text.encode("utf-8")).hexdigest()
+    sign_value = f"{timestamp}-{rand}-{uid}-{signature}"
+
+    query = [
+        (key, value)
+        for key, value in urllib.parse.parse_qsl(
+            parsed.query, keep_blank_values=True
+        )
+        if key != sign_param
+    ]
+    query.append((sign_param, sign_value))
+    return urllib.parse.urlunsplit(
+        parsed._replace(query=urllib.parse.urlencode(query))
+    )
+
+
+def _resource_fallback_url(url: str) -> str | None:
+    """Map the configured CDN URL to its unsigned origin URL."""
+    fallback_origin = os.environ.get(
+        "V10_RESOURCE_FALLBACK_ORIGIN", ""
+    ).strip()
+    if not fallback_origin:
+        return None
+
+    parsed = urllib.parse.urlsplit(url)
+    auth_domain = os.environ.get(
+        "V10_RESOURCE_AUTH_DOMAIN", ""
+    ).strip().lower()
+    if (
+        parsed.scheme.lower() not in {"http", "https"}
+        or not auth_domain
+        or (parsed.hostname or "").lower() != auth_domain
+    ):
+        return None
+
+    if "://" not in fallback_origin:
+        fallback_origin = f"https://{fallback_origin}"
+    fallback = urllib.parse.urlsplit(fallback_origin)
+    if (
+        fallback.scheme.lower() not in {"http", "https"}
+        or not fallback.netloc
+    ):
+        logger.warning(
+            "resource fallback disabled: invalid origin=%r",
+            fallback_origin,
+        )
+        return None
+
+    sign_param = os.environ.get(
+        "V10_RESOURCE_AUTH_SIGN_PARAM", "sign"
+    ).strip() or "sign"
+    query = [
+        (key, value)
+        for key, value in urllib.parse.parse_qsl(
+            parsed.query, keep_blank_values=True
+        )
+        if key != sign_param
+    ]
+    return urllib.parse.urlunsplit(
+        (
+            fallback.scheme,
+            fallback.netloc,
+            parsed.path or "/",
+            urllib.parse.urlencode(query),
+            "",
+        )
+    )
+
+
+def _should_fallback_resource_download(exc: Exception) -> bool:
+    """Only mask CDN availability failures, never auth or missing data."""
+    if isinstance(exc, urllib.error.HTTPError):
+        return 500 <= exc.code < 600
+    return isinstance(
+        exc,
+        (
+            urllib.error.URLError,
+            TimeoutError,
+            ConnectionError,
+        ),
+    )
+
+
+def _primary_resource_timeout(timeout_seconds: float) -> float:
+    raw_value = os.environ.get(
+        "V10_RESOURCE_PRIMARY_TIMEOUT_SECONDS", "20"
+    ).strip()
+    try:
+        configured = float(raw_value)
+    except ValueError:
+        logger.warning(
+            "invalid V10_RESOURCE_PRIMARY_TIMEOUT_SECONDS=%r; "
+            "using task timeout",
+            raw_value,
+        )
+        return timeout_seconds
+    if configured <= 0:
+        return timeout_seconds
+    return min(timeout_seconds, configured)
+
+
+def _download_to_temporary(
+    request_url: str,
+    temporary: pathlib.Path,
+    timeout_seconds: float,
+) -> None:
+    request = urllib.request.Request(
+        request_url,
+        headers={"User-Agent": "v10-align/1.0"},
+    )
+    with urllib.request.urlopen(
+        request, timeout=timeout_seconds
+    ) as response, temporary.open("wb") as output:
+        shutil.copyfileobj(response, output, length=512 * 1024)
+
+
 def _is_inside(path: pathlib.Path, directory: pathlib.Path) -> bool:
     try:
         path.resolve().relative_to(directory.resolve())
@@ -230,21 +371,65 @@ def _download_atomic(
     temporary = destination.with_name(
         f".{destination.name}.{uuid.uuid4().hex}.part"
     )
-    request = urllib.request.Request(
-        url,
-        headers={"User-Agent": "v10-align/1.0"},
+    fallback_url = _resource_fallback_url(url)
+    primary_timeout = (
+        _primary_resource_timeout(timeout_seconds)
+        if fallback_url
+        else timeout_seconds
     )
+    started = time.monotonic()
     try:
-        with urllib.request.urlopen(
-            request, timeout=timeout_seconds
-        ) as response, temporary.open("wb") as output:
-            shutil.copyfileobj(response, output, length=512 * 1024)
+        try:
+            _download_to_temporary(
+                _sign_resource_url(url),
+                temporary,
+                primary_timeout,
+            )
+        except Exception as primary_exc:
+            temporary.unlink(missing_ok=True)
+            if (
+                not fallback_url
+                or not _should_fallback_resource_download(primary_exc)
+            ):
+                raise
+            logger.warning(
+                "resource CDN unavailable; falling back to origin "
+                "url=%s fallback_url=%s primary_timeout=%.1fs "
+                "reason=%s: %s",
+                url,
+                fallback_url,
+                primary_timeout,
+                type(primary_exc).__name__,
+                primary_exc,
+            )
+            try:
+                _download_to_temporary(
+                    fallback_url,
+                    temporary,
+                    timeout_seconds,
+                )
+            except Exception as fallback_exc:
+                raise AlignmentResourceError(
+                    "failed to download alignment resource "
+                    f"{url}: primary_error={primary_exc}; "
+                    f"fallback_url={fallback_url}; "
+                    f"fallback_error={fallback_exc}"
+                ) from fallback_exc
+            logger.info(
+                "resource origin fallback succeeded url=%s "
+                "fallback_url=%s elapsed=%.3fs",
+                url,
+                fallback_url,
+                time.monotonic() - started,
+            )
         if not temporary.is_file() or temporary.stat().st_size <= 0:
             raise AlignmentResourceError(
                 f"downloaded resource is empty: {url}"
             )
         temporary.replace(destination)
         return destination
+    except AlignmentResourceError:
+        raise
     except Exception as exc:
         raise AlignmentResourceError(
             f"failed to download alignment resource {url}: {exc}"
