@@ -18,6 +18,7 @@ exclude_pitchfix = {
     "server.py",
     "test_client.py",
     "predict_client.py",
+    "align_support.py",
     "__init__.py"
 }
 

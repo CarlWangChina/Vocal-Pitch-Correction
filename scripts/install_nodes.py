@@ -3,8 +3,19 @@ def upload_project(addr):
     subprocess.run(["scp", 
                     "-r", "/data/code/PythonProjects/DiffPitcher/dynamic-pitchshift/release_build_out", 
                     "pitchfix@"+addr+":/home/pitchfix/"])
+def update_project(addr):
+    print(addr)
+    subprocess.run(["rsync", 
+                    "-avz", 
+                    "/data/code/PythonProjects/DiffPitcher/dynamic-pitchshift/release_build_out/",
+                    "pitchfix@"+addr+":/home/pitchfix/release_build_out"])
 def check_dir(addr):
     subprocess.run(["ssh", "pitchfix@"+addr, "ls /home/pitchfix/release_build_out"])
+
+def remove_nested_release_build_out(addr):
+    """删除因 rsync 源路径缺少尾斜杠而错误创建的嵌套目录"""
+    subprocess.run(["ssh", "pitchfix@"+addr,
+                    "rm -rf /home/pitchfix/release_build_out/release_build_out"])
 
 def create_user(addr):
     subprocess.run(["ssh", "root@"+addr, "export DEBIAN_FRONTEND=noninteractive ; apt-get update -y ; apt-get install -y -o Dpkg::Options::='--force-confdef' -o Dpkg::Options::='--force-confold' openssh-server rsync screen; "+\
@@ -65,10 +76,35 @@ def check_gpu_count(addr):
 # install_requirements_in_screen("192.168.111.52")
 # install_requirements_in_screen("192.168.111.33")
 
-check_gpu_count("192.168.111.10")
-check_gpu_count("192.168.111.12")
-check_gpu_count("192.168.111.15")
-check_gpu_count("192.168.111.30")
-check_gpu_count("192.168.111.32")
-check_gpu_count("192.168.111.52")
-check_gpu_count("192.168.111.33")
+# check_gpu_count("192.168.111.10")
+# check_gpu_count("192.168.111.12")
+# check_gpu_count("192.168.111.15")
+# check_gpu_count("192.168.111.30")
+# check_gpu_count("192.168.111.32")
+# check_gpu_count("192.168.111.52")
+# check_gpu_count("192.168.111.33")
+
+update_project("192.168.111.4")
+update_project("192.168.111.6")
+update_project("192.168.111.8")
+update_project("192.168.111.14")
+update_project("192.168.111.10")
+update_project("192.168.111.12")
+update_project("192.168.111.15")
+update_project("192.168.111.30")
+update_project("192.168.111.32")
+update_project("192.168.111.52")
+update_project("192.168.111.33")
+
+# 如需清理错误创建的嵌套目录，取消下面注释并执行
+# remove_nested_release_build_out("192.168.111.4")
+# remove_nested_release_build_out("192.168.111.6")
+# remove_nested_release_build_out("192.168.111.8")
+# remove_nested_release_build_out("192.168.111.14")
+# remove_nested_release_build_out("192.168.111.10")
+# remove_nested_release_build_out("192.168.111.12")
+# remove_nested_release_build_out("192.168.111.15")
+# remove_nested_release_build_out("192.168.111.30")
+# remove_nested_release_build_out("192.168.111.32")
+# remove_nested_release_build_out("192.168.111.52")
+# remove_nested_release_build_out("192.168.111.33")
