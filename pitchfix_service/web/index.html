@@ -1,0 +1,1322 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>自动修音演示</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#171a21; --panel2:#1e222b; --line:#2a2f3a;
+    --fg:#e6e9ef; --dim:#98a0b0; --accent:#4f8cff; --ok:#3ecf8e; --warn:#f0b849; --err:#ff6b6b;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+       font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 20px 64px}
+  h1{font-size:21px;margin:0 0 4px;font-weight:600}
+  .sub{color:var(--dim);font-size:13px;margin-bottom:22px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:16px}
+  .card h2{font-size:14px;margin:0 0 14px;color:var(--dim);font-weight:600;letter-spacing:.02em}
+  .drop{border:1.5px dashed var(--line);border-radius:10px;padding:18px 14px;text-align:center;
+        color:var(--dim);cursor:pointer;transition:.15s;font-size:13px}
+  .drop:hover,.drop.over{border-color:var(--accent);color:var(--fg);background:var(--panel2)}
+  .drop.has{border-style:solid;border-color:var(--ok);color:var(--fg);text-align:left}
+  .drop b{color:var(--fg);font-weight:500;display:block;margin-bottom:3px}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media(max-width:620px){.row{grid-template-columns:1fr}}
+  .opts{display:flex;flex-direction:column;gap:11px}
+  label.opt{display:flex;gap:10px;align-items:flex-start;cursor:pointer;font-size:14px}
+  label.opt input{margin:3px 0 0;width:16px;height:16px;accent-color:var(--accent);flex:none}
+  label.opt small{display:block;color:var(--dim);font-size:12px;line-height:1.4;margin-top:2px}
+  button{background:var(--accent);color:#fff;border:0;border-radius:9px;padding:11px 20px;
+         font-size:14.5px;font-weight:500;cursor:pointer;width:100%}
+  button:disabled{background:#2c3341;color:#6b7387;cursor:not-allowed}
+  button.ghost{background:transparent;border:1px solid var(--line);color:var(--fg);width:auto;
+               padding:8px 15px;font-size:13.5px}
+  .status{font-size:13.5px;color:var(--dim);margin-top:12px;min-height:20px}
+  .bar{height:5px;background:var(--panel2);border-radius:3px;overflow:hidden;margin-top:10px;display:none}
+  .bar.on{display:block}
+  .bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .4s ease}
+  .queue{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--dim);
+         padding:9px 12px;background:var(--panel2);border-radius:8px;margin-bottom:14px}
+  .dot{width:7px;height:7px;border-radius:50%;background:#4a5163;flex:none}
+  .dot.live{background:var(--ok);box-shadow:0 0 0 3px rgba(62,207,142,.15)}
+  audio{width:100%;margin-top:12px}
+  .res-foot{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-top:10px}
+  .res-foot .meta{margin-top:0}
+  #result{margin-top:14px}
+  #result.just-done{box-shadow:0 0 0 3px rgba(56,132,255,.35);border-radius:14px;
+    transition:box-shadow .3s}
+  a.dl{display:inline-block;margin-top:10px;color:var(--accent);text-decoration:none;font-size:13.5px}
+  a.dl:hover{text-decoration:underline}
+  .err{color:var(--err);font-size:13.5px;margin-top:12px;white-space:pre-wrap;word-break:break-word}
+  #result{display:none}
+  .meta{font-size:12.5px;color:var(--dim);margin-top:8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  .hint{font-size:12px;color:var(--dim);margin-top:6px}
+  /* ---- 说明卡(为什么是修音) ---- */
+  .prose h2{color:var(--fg);font-size:15.5px;font-weight:600;margin:0 0 12px;letter-spacing:0}
+  .prose h3{font-size:13.5px;font-weight:600;color:var(--fg);margin:22px 0 8px}
+  .prose h3:first-of-type{margin-top:20px}
+  .prose p{margin:0 0 10px;font-size:13.5px;line-height:1.62;color:#c9d1de}
+  .prose ul,.prose ol{margin:0 0 12px;padding-left:20px;font-size:13.5px;line-height:1.62;color:#c9d1de}
+  .prose li{margin:4px 0}
+  .prose li b,.prose p b{color:var(--fg);font-weight:600}
+  .prose strong{color:#8ab4ff;font-weight:600}
+  .prose .lead{padding-left:18px;margin-bottom:14px}
+  .prose .note{background:var(--panel2);border-left:2px solid var(--accent);border-radius:0 6px 6px 0;
+               padding:10px 12px;margin:14px 0 4px;font-size:13px;color:var(--dim)}
+  .prose table.cmp{width:100%;border-collapse:collapse;margin:10px 0 14px;font-size:13px}
+  .prose table.cmp th{text-align:left;font-weight:600;color:var(--dim);font-size:12px;
+                      padding:8px 10px;border-bottom:1px solid var(--line);letter-spacing:.02em}
+  .prose table.cmp td{padding:9px 10px;border-bottom:1px solid var(--line);
+                      color:#c9d1de;vertical-align:top;line-height:1.5}
+  .prose table.cmp tr:last-child td{border-bottom:0}
+  .prose table.cmp td:first-child{color:var(--fg);font-weight:500;width:34%}
+  .prose table.cmp td.ok{color:var(--ok)}
+  .prose table.cmp td.bad{color:#f0a5a5}
+  /* 窄屏: 对比表三列挤不下 -> 每行变一个竖排小块, 用前缀标出对比项 */
+  @media(max-width:620px){
+    .prose table.cmp thead{display:none}
+    .prose table.cmp,.prose table.cmp tbody,.prose table.cmp tr,.prose table.cmp td{display:block;width:auto}
+    .prose table.cmp tr{padding:9px 0;border-bottom:1px solid var(--line)}
+    .prose table.cmp tr:last-child{border-bottom:0}
+    .prose table.cmp td{border:0;padding:2px 0}
+    .prose table.cmp td:first-child{font-weight:600;color:var(--fg);margin-bottom:5px}
+    .prose table.cmp td:nth-child(2)::before{content:'修音：';color:var(--dim)}
+    .prose table.cmp td:nth-child(3)::before{content:'音色克隆：';color:var(--dim)}
+  }
+  /* 处理选项: 默认收起, 点右侧小字展开 */
+  .adv-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+  .adv-head h2{margin:0}
+  .adv-toggle{font-size:12px;color:var(--dim);cursor:pointer;user-select:none;
+              text-decoration:none;white-space:nowrap;letter-spacing:.02em;transition:.15s}
+  .adv-toggle:hover{color:var(--accent)}
+  .adv-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:3px}
+  .opts[hidden]{display:none}
+  .opt.bk{display:block}
+  .opt.bk small{display:block;color:var(--dim);font-size:12px;line-height:1.4;margin:2px 0 8px}
+  .bk-row{display:flex;gap:18px;flex-wrap:wrap;font-size:14px}
+  .bk-row label{display:flex;gap:7px;align-items:center;cursor:pointer}
+  .bk-row input{accent-color:var(--accent);width:15px;height:15px;margin:0}
+  .adv-head + .opts{margin-top:12px}
+
+  /* ---- 视频示例（2x2 田字格，B 站外链播放器） ---- */
+  .vids{display:grid;grid-template-columns:1fr 1fr;gap:16px;max-width:50%;margin:0 auto}
+  @media(max-width:700px){.vids{grid-template-columns:1fr;max-width:100%}}
+  .vcell{display:flex;flex-direction:column;gap:7px}
+  .vcell .vlab{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--dim);font-weight:500}
+  .vcell .vlab .vdot{width:7px;height:7px;border-radius:50%;flex:none}
+  .vcell.before .vdot{background:var(--warn)}
+  .vcell.after  .vdot{background:var(--ok)}
+  .vcell.after  .vlab{color:var(--fg)}
+  .vcell .vwrap{position:relative;width:100%;aspect-ratio:9/16;background:#000;
+    border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .vcell .vwrap iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+  .vrowlab{grid-column:1/-1;font-size:12.5px;color:var(--dim);font-weight:600;
+    letter-spacing:.02em;padding:2px 2px 0}
+  .vrowlab:not(:first-child){margin-top:8px}
+
+  /* ---- demo 表格 ---- */
+  .demo table{width:100%;border-collapse:collapse;font-size:13px;table-layout:fixed}
+  .demo th{text-align:left;font-weight:600;color:var(--dim);font-size:12px;letter-spacing:.02em;
+           padding:0 8px 8px;border-bottom:1px solid var(--line)}
+  .demo td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+  .demo tr:last-child td{border-bottom:0}
+  .demo td.id{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;
+              white-space:nowrap;width:62px;color:var(--fg)}
+  .demo td.id small{display:block;color:var(--dim);font-size:10.5px;font-weight:400;
+                    font-family:-apple-system,"PingFang SC",sans-serif;margin-top:2px;letter-spacing:0}
+  .demo td.au{padding:9px 5px}
+  /* 三路纵向堆叠: 每首歌一张卡, 内部三条波形竖排 */
+  .demo td.vstack{padding:10px 8px 12px;display:block}
+  .vstack .vitem{display:flex;align-items:center;gap:10px}
+  .vstack .vitem + .vitem{margin-top:7px;padding-top:7px;
+                          border-top:1px dashed rgba(255,255,255,.07)}
+  .vitem .vlab{flex:none;width:74px;font-size:11.5px;line-height:1.2;color:var(--dim);
+               letter-spacing:.02em;text-align:right}
+  .vitem.outc .vlab{color:#7db3ff;font-weight:600}
+  .vitem .win{flex:1;min-width:0}
+  /* ---- 波形播放器(自绘, 不用浏览器默认 <audio> 控件) ---- */
+  .wp{display:flex;align-items:center;gap:8px;width:100%;user-select:none}
+  .wp .btn{width:26px;height:26px;flex:none;border-radius:50%;border:1px solid var(--line);
+           background:var(--panel2);color:var(--fg);display:flex;align-items:center;
+           justify-content:center;cursor:pointer;padding:0;transition:.12s}
+  .wp .btn:hover{border-color:var(--accent);background:#232a36}
+  .wp .btn svg{width:11px;height:11px;fill:currentColor;display:block}
+  .wp .cv{flex:1;min-width:0;height:34px;display:block;cursor:pointer;border-radius:5px;
+          background:var(--panel2)}
+  .wp .tm{flex:none;font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;
+          color:var(--dim);white-space:nowrap;font-variant-numeric:tabular-nums}
+  .wp.playing .cv{background:#202634}
+  .demo td.outc .cv{background:#1b2433}
+  /* ---- 三路同步组 ---- */
+  .syncrow .wp{position:relative}
+  .wp .ctl{position:absolute;top:-9px;right:2px;display:flex;gap:3px;z-index:2}
+  .wp .ctl b{width:16px;height:16px;border-radius:4px;border:1px solid var(--line);
+             background:var(--panel);color:var(--dim);font:9.5px/14px ui-monospace,monospace;
+             text-align:center;cursor:pointer;user-select:none;padding:0}
+  .wp .ctl b:hover{border-color:var(--accent);color:var(--fg)}
+  .wp.muted .cv{opacity:.28}
+  .wp.muted .ctl b.m{background:var(--err);border-color:var(--err);color:#fff}
+  .wp .ctl a.dl2{width:16px;height:16px;border-radius:4px;border:1px solid var(--line);
+    display:inline-flex;align-items:center;justify-content:center;font-size:10px;
+    font-weight:700;font-style:normal;color:var(--dim);text-decoration:none;
+    background:rgba(0,0,0,.35);cursor:pointer;line-height:1;padding:0}
+  .wp .ctl a.dl2:hover{border-color:var(--accent);color:var(--fg)}
+  .wp .ctl a.dl2:active{transform:translateY(1px)}
+  .wp .cvwrap{position:relative;flex:1;min-width:0;display:flex}
+  .wp .dc{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:7px;
+          font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:#c8d2e0;
+          background:rgba(15,17,21,.62);border-radius:5px;overflow:hidden;
+          pointer-events:none;opacity:0;transition:opacity .2s}
+  .wp.decoding .dc{opacity:1}
+  .wp .dc .spin{width:13px;height:13px;flex:none;border-radius:50%;
+                border:2px solid rgba(200,210,224,.25);border-top-color:var(--accent);
+                animation:dspin .7s linear infinite}
+  .wp .dc .dct{min-width:34px;text-align:left;font-variant-numeric:tabular-nums}
+  /* 覆盖层底部的细进度条 */
+  .wp .dc .dp{position:absolute;left:0;bottom:0;height:2px;width:0;background:var(--accent);
+              transition:width .15s linear}
+  @keyframes dspin{to{transform:rotate(360deg)}}
+  @media(max-width:620px){
+    /* 手机: 4 列并排会把每格压到 ~44px, 波形看不清。
+       改成"一条一组"的竖向堆叠, 每个波形占满整行。 */
+    .demo table{display:block;table-layout:auto}
+    .demo thead{display:none}
+    .demo tbody{display:block}
+    .demo tr{display:block;border-bottom:1px solid var(--line);padding:9px 2px}
+    .demo tr:last-child{border-bottom:0}
+    .demo tr.grp{border:0;padding:12px 2px 4px}
+    .demo td{display:block;border:0;padding:3px 0;width:auto}
+    .demo td.id{display:flex;align-items:baseline;gap:7px;width:auto;margin-bottom:5px;
+                font-size:13px}
+    .demo td.id small{display:inline;margin:0;font-size:10.5px}
+    .demo td.au{padding:4px 0}
+    .demo td.au::before{content:attr(data-label);display:block;color:var(--dim);
+                        font-size:10.5px;letter-spacing:.03em;margin:0 0 3px}
+    .demo td.au.outc::before{color:var(--accent)}
+    .wp{gap:7px}
+    .wp .btn{width:24px;height:24px}
+    .wp .cv{height:34px}
+    .wp .tm{display:block;font-size:10.5px;min-width:70px}
+    .vitem .vlab{width:58px;font-size:10.5px}
+  }
+  .demo .grp td{background:var(--panel2);color:var(--dim);font-size:11.5px;font-weight:600;
+                letter-spacing:.04em;padding:7px 8px;border-bottom:1px solid var(--line)}
+  .demo th.out, .demo td.out{color:var(--fg)}
+  .demo th.out{color:var(--accent)}
+  @media(max-width:620px){
+    .demo td.id{width:52px;font-size:11.5px}
+    .demo th{font-size:11px;padding:0 4px 7px}
+    .demo td.au{padding:8px 3px}
+    .demo audio{height:30px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>自动修音</h1>
+  <div class="sub">上传跑调人声与参考音频，模型按参考的音准与节奏重建，保留你的音色。</div>
+
+  <div class="queue">
+    <span class="dot" id="qdot"></span>
+    <span id="qtext">正在连接服务…</span>
+  </div>
+
+  <form id="f">
+    <div class="card">
+      <h2>两个输入</h2>
+      <div class="row">
+        <label class="drop" id="d-user">
+          <input type="file" id="user" accept="audio/*" hidden>
+          <b>跑调人声</b><span class="fn">点击选择或拖入（m4a / wav / mp3）</span>
+        </label>
+        <label class="drop" id="d-ref">
+          <input type="file" id="ref" accept="audio/*" hidden>
+          <b>参考音频</b><span class="fn">点击选择或拖入（m4a / wav / mp3）</span>
+        </label>
+      </div>
+      <div class="hint">两者歌词应相同；起止时间、唱速、音高不必完全一致，服务会自动对齐。</div>
+    </div>
+
+    <div class="card">
+      <div class="adv-head">
+        <h2>处理选项</h2>
+      </div>
+      <div class="opts" id="adv-body">
+        <div class="opt bk">
+          <span>重合成后端
+            <small>samoye 用 SVC 换音色（32k，音准最稳但音色偏“换了个歌手”）；SiFi-GAN 用 WORLD 频谱包络 + 声码器直接按目标音高重合成（24k，更接近你自己的音色，音准误差约 8 音分）。SiFi-GAN 不参与多人音色 / 音色转换，选了它时「多人音色」自动忽略。</small>
+          </span>
+          <div class="bk-row">
+            <label><input type="radio" name="backend" id="opt_bk_samoye" value="samoye" checked> samoye（SVC 换音色）</label>
+            <label><input type="radio" name="backend" id="opt_bk_sifigan" value="sifigan"> SiFi-GAN（保留本人音色）</label>
+          </div>
+        </div>
+        <label class="opt">
+          <input type="checkbox" id="opt_gate">
+          <span>开启门控（自动去除谈话段）
+            <small>用可训练卷积门控检测录音里的说话段：说话部分不修音、直接静音，只保留唱歌的修音结果。唱歌段不受影响。会增加约 1 分钟。</small>
+          </span>
+        </label>
+        <label class="opt">
+          <input type="checkbox" id="opt_multispk">
+          <span>多人音色（说话人识别）
+            <small>把录音自动分成最多 3 个说话人：同一个人的片段合并计算一个音色向量，各片段用对应向量重合成，避免风格差异大的片段共用单一音色。适合多人轮流演唱的录音。默认关闭。</small>
+          </span>
+        </label>
+        <label class="opt">
+          <input type="checkbox" id="opt_tempo">
+          <span>节奏修正（输出对齐到参考时间轴）
+            <small>默认修音不动你的时间轴，只把参考的音高搬过来。勾选后反过来：f0 直接用参考音频的，被移动的是你音频的 whisper / hubert 内容特征——按对齐映射内插到参考的时间轴上，相当于把你的字重排进参考的节奏格子里，音色仍是你自己的。输出时长与参考一致，节奏以参考为准；参考里有而你没唱到的部分会静音。</small>
+          </span>
+        </label>
+        <label class="opt">
+          <input type="checkbox" id="opt_octave">
+          <span>八度对齐
+            <small>在节奏对齐之后，按映射逐帧配对两边的 f0（静音和被剔除的段不计入），用 L1 距离挑选最合适的整八度平移：你比参考低了或高了一个八度时，输出不会被硬抬 / 硬降一个八度。只在偏离恰好接近整八度时才生效，半八度、五度这类偏移不归它管，仍走正常修音。</small>
+          </span>
+        </label>
+        <label class="opt">
+          <input type="checkbox" id="opt_f0_hybrid">
+          <span>增强 f0 识别（crepe + rmvpe 双验证）
+            <small>f0 曲线仍完全来自 crepe（音质最好），但每帧再用 rmvpe 复核一遍：两边相差恰好接近整八度（残差 ≤3 半音）时，把 crepe 那一帧平移回 rmvpe 的八度。crepe 偶尔整段认错八度、rmvpe 不会认错但曲线平，各取所长——只拨八度层级，不动曲线形状。用户与参考两侧都做。会增加约 30 秒。</small>
+          </span>
+        </label>
+      </div>
+    </div>
+
+    <button type="submit" id="go">开始处理</button>
+
+    <div class="status" id="st"></div>
+    <div class="bar" id="bar"><i></i></div>
+    <div class="err" id="err"></div>
+
+    <div class="card" id="result">
+      <h2>结果</h2>
+      <div id="au-wrap"></div>
+      <div class="res-foot">
+        <a class="dl" id="dl" href="#" download>下载 WAV</a>
+        <div class="meta" id="meta"></div>
+      </div>
+    </div>
+
+    <div class="card prose">
+      <h2>为什么这是「修音」，而不是「音色克隆」</h2>
+
+      <ul class="lead">
+        <li>输入两段音频：参考原唱 + 你自己的演唱；</li>
+        <li>原唱那一侧只用来取旋律参考（分离干声 → 降噪 → 去混响）；</li>
+        <li>用户侧原样不动，音色、咬字、气口全保留；</li>
+        <li>只改两件事：每个字的音高、局部的抢拍拖拍；</li>
+        <li>一个字都没动内容，也一点没换音色。</li>
+      </ul>
+
+      <p class="note">顺带说一句：「修音」如果只写在标题里，容易被理解成音高矫正插件。所以这里把
+        <strong>节奏</strong>也点出来 —— 很多人以为自己没跑调，其实整段都抢拍了。</p>
+
+      <h3>一句话区别</h3>
+      <p>修音 = 只改音高和拍子；音色克隆 = 换个人把同一首歌唱一遍。</p>
+
+      <h3>三条判断标准</h3>
+      <p>判断一段处理算不算修音，就看三个层面各自属于谁：</p>
+      <table class="cmp">
+        <thead>
+          <tr><th>层面</th><th>修音（我们做的）</th><th>音色克隆</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>唱的内容<br><small>字、咬字、气口</small></td>
+            <td class="ok">用户自己的，一个字不改</td>
+            <td class="bad">原唱的，用户漏字改字全被抹掉</td>
+          </tr>
+          <tr>
+            <td>旋律<br><small>音高与节奏</small></td>
+            <td class="ok">以原唱为参考，只校正用户偏掉的部分</td>
+            <td class="bad">原唱那条完整曲线，原样照搬</td>
+          </tr>
+          <tr>
+            <td>音色<br><small>嗓子本身的质感</small></td>
+            <td class="ok">用户自己的，不动</td>
+            <td class="bad">原唱的，换成用户的</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>三条摆在一起，区别就出来了：如果内容也是原唱的、旋律也是原唱的、只有音色换成用户的 ——
+        那不是修音，是让用户「替原唱配音」，跟用户本人唱出来的相似度会很低。</p>
+
+      <h3>常见做法为什么会变成「不是修音」</h3>
+      <p>最省事的做法是：拿原唱音频，用音色转换把音色换成用户。听着像用户在唱，但：</p>
+      <ul>
+        <li>唱的字是原唱的（用户漏字、改字、拖长，全被抹掉）；</li>
+        <li>音高是原唱的一条完美曲线（用户自己的处理、气口、情绪全没了）；</li>
+        <li>结果就是「一个很好听但不认识的人」，跟用户自己唱的差得远。</li>
+      </ul>
+
+      <h3>我们怎么做</h3>
+      <ol>
+        <li>两段输入：参考原唱 + 用户自己的演唱。</li>
+        <li>原唱侧只取旋律参考：分离出干声 → 降噪 → 去混响。原唱带伴奏、带伴唱、带混响，
+            直接拿来当参考会把误差一层层累进去。</li>
+        <li>用户侧原样不动：音色、咬字、气口都在这儿，动得越少越像本人。</li>
+        <li>先整体对齐，再把多出来的时长切掉 —— 用户起唱早晚、结尾拖长都很常见。</li>
+        <li>只改两处：每个字的音高、局部的抢拍与拖拍。</li>
+        <li>不改字：用户唱成「沙沙作讲」，就保留「讲」，不会顺手改回原唱的「响」。</li>
+      </ol>
+
+      <h3>我们刻意不做的事</h3>
+      <ul>
+        <li><b>不做强制 ASR 对齐。</b>开源 ASR 精度不够，原唱里有伴唱、用户那边可能有人说话，
+            字很容易对不齐，误差一路累积，反而把结果拖坏。</li>
+        <li><b>不从曲库检索原曲。</b>同一个歌名有无数版本，你唱的那版和我库里的那版本来就不是一条，
+            越对越错。所以只认用户上传的那份原唱。</li>
+        <li><b>不端到端重新合成整首歌。</b>试过，三个问题：音质掉、字容易被改、算力开销大。</li>
+      </ul>
+
+      <h3>边界</h3>
+      <p>这套方法只动音高和节奏，不动歌词内容，也不换音色。所以它修不了「唱错词」，
+        也不该修 —— 那是另一件事。</p>
+    </div>
+
+    <div class="card demo">
+      <h2>视频示例：跑调输入 → 修音输出（B 站源）</h2>
+      <div class="vids">
+        <div class="vrowlab">用户唱1</div>
+        <div class="vcell before">
+          <div class="vlab"><span class="vdot"></span>修音前</div>
+          <div class="vwrap">
+            <iframe scrolling="no" frameborder="0" allowfullscreen allow="autoplay; fullscreen"
+              src="https://player.bilibili.com/player.html?isOutside=true&bvid=BV13VWb68EVh&p=1&autoplay=0&danmaku=0&high_quality=1"></iframe>
+          </div>
+        </div>
+        <div class="vcell after">
+          <div class="vlab"><span class="vdot"></span>修音后</div>
+          <div class="vwrap">
+            <iframe scrolling="no" frameborder="0" allowfullscreen allow="autoplay; fullscreen"
+              src="https://player.bilibili.com/player.html?isOutside=true&bvid=BV1uZWb68Eh6&p=1&autoplay=0&danmaku=0&high_quality=1"></iframe>
+          </div>
+        </div>
+
+        <div class="vrowlab">用户唱2</div>
+        <div class="vcell before">
+          <div class="vlab"><span class="vdot"></span>修音前</div>
+          <div class="vwrap">
+            <iframe scrolling="no" frameborder="0" allowfullscreen allow="autoplay; fullscreen"
+              src="https://player.bilibili.com/player.html?isOutside=true&bvid=BV1hVWb68Euv&p=1&autoplay=0&danmaku=0&high_quality=1"></iframe>
+          </div>
+        </div>
+        <div class="vcell after">
+          <div class="vlab"><span class="vdot"></span>修音后</div>
+          <div class="vwrap">
+            <iframe scrolling="no" frameborder="0" allowfullscreen allow="autoplay; fullscreen"
+              src="https://player.bilibili.com/player.html?isOutside=true&bvid=BV1SZWb6bE5x&p=1&autoplay=0&danmaku=0&high_quality=1"></iframe>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card demo">
+      <h2>示例：跑调输入 → 对齐输出（整首，可直接试听）</h2>
+      <table>
+        <thead>
+          <tr>
+            <th style="width:74px">编号</th>
+            <th>音频（三路纵向：跑调输入 / 参考原唱 / 输出，共用播放时钟）</th>
+          </tr>
+        </thead>
+        <tbody id="demo-body"></tbody>
+      </table>
+      <div class="hint" style="margin-top:10px">
+        每首歌三路纵向排列、同步播放。点哪一路的播放键就只听那一路（另外两路自动静音）；点 M 可切换任意路的静音。拖动波形三路一起定位。参考音频始终是原唱，跑调输入只提供音色与节奏。
+      </div>
+      <div class="hint" style="margin-top:6px">
+        播放开始后，按 <b>空格键</b> 暂停 / 继续（输入框打字时不会触发）。
+      </div>
+    </div>
+
+  </form>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+let userFile = null, refFile = null;
+
+function bindDrop(boxId, inputId, onSet){
+  const box = $(boxId), inp = $(inputId);
+  box.addEventListener('click', () => inp.click());
+  inp.addEventListener('change', () => { if (inp.files[0]) onSet(inp.files[0]); });
+  ['dragenter','dragover'].forEach(e => box.addEventListener(e, ev => {
+    ev.preventDefault(); box.classList.add('over');
+  }));
+  ['dragleave','drop'].forEach(e => box.addEventListener(e, () => box.classList.remove('over')));
+  box.addEventListener('drop', ev => {
+    ev.preventDefault();
+    const f = ev.dataTransfer.files[0];
+    if (f) onSet(f);
+  });
+}
+function show(boxId, f){
+  const box = $(boxId);
+  box.classList.add('has');
+  box.querySelector('.fn').textContent =
+    f.name + '  ·  ' + (f.size/1048576).toFixed(1) + ' MB';
+}
+bindDrop('#d-user', '#user', f => { userFile = f; show('#d-user', f); });
+bindDrop('#d-ref',  '#ref',  f => { refFile  = f; show('#d-ref',  f); });
+
+// ---- 波形播放器 ----
+// 21 个 demo 各带一个原生 <audio controls> 太重且样式不可控; 这里用一个共享的
+// Audio 元素 + canvas 自绘波形。同一时刻只播一条, 方便对照同一时间点。
+const PEAKS = {};
+let peaksReady = fetch('/demo/peaks.json?v=20261108a').then(r => r.json())
+  .then(j => Object.assign(PEAKS, j)).catch(() => ({}));
+
+const sharedAudio = new Audio();
+sharedAudio.preload = 'none';
+let curWP = null;
+
+/* ==== 三路同步组(每行 demo 一组) ====
+   一组 = AudioContext + N 路增益节点。播放/seek 以"组时钟"为准:
+   t = ctx.currentTime - t0 + offset; 各路按自身 dur 缩放取样点不必要 ——
+   三路是同一首歌的不同版本, 直接用同一秒数(时长差 <1s, 尾部差可忽略)。
+   静音 = 该路 gain 0; 独奏 = 其余路 gain 0。默认: 输出独奏。 */
+const syncGroups = [];
+class SyncGroup {
+  constructor(){
+    this.ctx = null; this.buffers = {}; this.gains = {};
+    this.playing = false; this.t0 = 0; this.offset = 0; this.dur = 0;
+    this.members = [];          // {wp, key}
+    this.activeKey = null; this.muted = new Set();   // 初始: 无静音, 三路都可听
+    this._raf = 0;
+    this._want = false;         // 用户意图: 想听(true) / 想停(false)
+    this._req = 0;              // 请求代次: 每次 play/pause 自增, 迟到的加载结果作废
+  }
+  ctxGet(){
+    if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    return this.ctx;
+  }
+  add(wp, key){
+    this.members.push({wp, key});
+    wp.group = this; wp.key2 = key;
+    this.applyStates();
+  }
+  /* 覆盖层: frac=0..1, txt=显示文本(空串=只更新进度) */
+  setLoad(wp, frac, txt){
+    if (!wp || !wp.dcBox) return;
+    wp.dcBox.parentElement.parentElement.classList.add('decoding');
+    if (wp.dcBar) wp.dcBar.style.width = Math.max(0, Math.min(1, frac || 0)) * 100 + '%';
+    if (txt !== undefined && wp.dcTxt) wp.dcTxt.textContent = txt;
+  }
+  /* 带进度的下载: 读 Content-Length 报字节进度; 无流式能力则一次性读 */
+  async fetchProgress(url, onProgress){
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + url);
+    const total = parseInt(res.headers.get('Content-Length') || '0', 10);
+    if (!res.body || !res.body.getReader || !total){
+      const ab = await res.arrayBuffer();
+      onProgress(1);
+      return ab;
+    }
+    const reader = res.body.getReader();
+    const chunks = []; let got = 0;
+    for(;;){
+      const step = await reader.read();
+      if (step.done) break;
+      chunks.push(step.value); got += step.value.length;
+      onProgress(Math.min(1, got / total));
+    }
+    const out = new Uint8Array(got); let off = 0;
+    for (const c of chunks){ out.set(c, off); off += c.length; }
+    return out.buffer;
+  }
+  async ensureLoaded(){
+    const need = this.members.filter(m => !this.buffers[m.key]);
+    if (!need.length) return;
+    need.forEach(m => {
+      m.wp.wrap.classList.add('decoding');
+      this.setLoad(m.wp, 0, '连接…');
+    });
+    try{
+      await Promise.all(need.map(async m => {
+        const ab = await this.fetchProgress(m.wp.src, f => {
+          this.setLoad(m.wp, f, f < 1 ? Math.round(f * 100) + '%' : '解码…');
+        });
+        this.setLoad(m.wp, 1, '解码…');
+        this.buffers[m.key] = await this.ctxGet().decodeAudioData(ab);
+        this.setLoad(m.wp, 1, '');
+      }));
+    } finally {
+      need.forEach(m => {
+        m.wp.wrap.classList.remove('decoding');
+        if (m.wp.dcBar) m.wp.dcBar.style.width = '0%';
+        if (m.wp.dcTxt) m.wp.dcTxt.textContent = '';
+      });
+    }
+    this.dur = Math.max(...this.members.map(m => (this.buffers[m.key]||{}).duration || 0),
+                        this.dur);
+    this.members.forEach(m => { if (!m.wp.dur) m.wp.dur = (this.buffers[m.key]||{}).duration || 0; });
+  }
+  now(){ return this.playing ? (this.ctx.currentTime - this.t0 + this.offset)
+                             : this.offset; }
+  async play(){
+    this.ctxGet();                       // 用户手势栈内同步建 ctx(autoplay 关键)
+    const myReq = ++this._req;
+    this._want = true;
+    // 先把按钮切成"暂停"图标: 加载期用户看得见"已在放", 也才能点得到取消
+    this.members.forEach(m => m.wp.setPlaying && m.wp.setPlaying(true));
+    await this.ensureLoaded();
+    // 加载期间用户点了暂停(或又点了别处) -> 本次播放作废, 不要开声
+    if (myReq !== this._req || !this._want){
+      this.members.forEach(m => m.wp.setPlaying && m.wp.setPlaying(false));
+      return;
+    }
+    const ctx = this.ctx;
+    if (ctx.state === 'suspended'){
+      // 兜底: 真浏览器 resume 瞬间完成; 无音频设备环境(自动化)会挂起,
+      // 不等它 —— source 照常启动, ctx 一旦 running 自然出声。
+      await Promise.race([ctx.resume().catch(() => {}),
+                          new Promise(res => setTimeout(res, 300))]);
+    }
+    this.stopNodes();
+    const off = this.offset % (this.dur || 1);
+    this.members.forEach(m => {
+      const buf = this.buffers[m.key]; if (!buf) return;
+      const src = ctx.createBufferSource(); src.buffer = buf;
+      const g = ctx.createGain();
+      src.connect(g).connect(ctx.destination);
+      src.start(0, Math.min(off, buf.duration - 0.01));
+      this.gains[m.key] = {src, g};
+    });
+    this.t0 = ctx.currentTime; this.offset = off;
+    this.playing = true;
+    this.applyStates();
+    this.tick();
+  }
+  pause(){
+    // 关键: 加载期(playing 还是 false)点暂停也必须生效 —— 记下"不要放"并作废
+    // 正在进行的那次 play(), 否则 await 结束后它会照常开声。
+    this._want = false;
+    this._req++;
+    if (!this.playing){
+      this.members.forEach(m => m.wp.setPlaying && m.wp.setPlaying(false));
+      return;
+    }
+    this.offset = this.now();
+    this.stopNodes();
+    this.playing = false;
+    this.members.forEach(m => m.wp.setPlaying(false));
+  }
+  stopNodes(){
+    Object.values(this.gains).forEach(({src}) => { try{ src.stop(); }catch(e){} });
+    this.gains = {};
+  }
+  seek(ratio){
+    this.offset = ratio * (this.dur || 0);
+    if (this.playing) this.play();
+    else this.members.forEach(m => { paint(m.wp); m.wp.syncTime(); });
+  }
+  tick(){
+    cancelAnimationFrame(this._raf);
+    const loop = () => {
+      if (!this.playing) return;
+      const t = this.now();
+      if (t >= this.dur){ this.pause(); this.offset = 0;
+        this.members.forEach(m => { paint(m.wp); m.wp.syncTime(0); }); return; }
+      this.members.forEach(m => { paint(m.wp); m.wp.syncTime(t); });
+      this._raf = requestAnimationFrame(loop);
+    };
+    this._raf = requestAnimationFrame(loop);
+  }
+  /* 用户点了哪一路的播放键: 那一路独占发声, 其余两路静音 */
+  setActive(key){
+    this.activeKey = key;
+    this.muted.delete(key);       // 点播放的那一路一定出声
+    this.applyStates();
+  }
+  audible(key){
+    return !this.muted.has(key) && (!this.activeKey || this.activeKey === key);
+  }
+  toggleMute(key){
+    if (this.muted.has(key)){
+      this.muted.delete(key);                 // 取消显式静音
+    } else if (this.activeKey && this.activeKey !== key){
+      this.activeKey = null;                  // 被独占压着 -> 放开独占, 两路一起出声
+    } else {
+      this.muted.add(key);                    // 静音当前可听的一路
+      this.activeKey = null;                  // 同时放开独占, 其余两路恢复
+    }
+    this.applyStates();
+  }
+  applyStates(){
+    this.members.forEach(m => {
+      const audible = this.audible(m.key);
+      m.wp.wrap.classList.toggle('muted', !audible);
+      m.wp.isAudible = audible;
+      if (this.gains[m.key])
+        this.gains[m.key].g.gain.value = audible ? 1 : 0;
+    });
+  }
+}
+
+const ICON_PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
+const ICON_PAUSE = '<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>';
+
+function fmt(t){
+  if (!isFinite(t) || t < 0) t = 0;
+  const m = Math.floor(t / 60), s = Math.floor(t % 60);
+  return m + ':' + String(s).padStart(2, '0');
+}
+
+/* 画一帧: 已播部分用 accent, 未播用暗色 */
+function paint(wp){
+  const cv = wp.cv, dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if (!w || !h) return;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)){
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  }
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+
+  const pk = wp.peaks;
+  const dur = wp.dur || 0;
+  // 只有"当前这条"才显示播放进度; 非当前条一律从 0 开始画,
+  // 否则会用共享 <audio> 的 currentTime 算出毫无意义的进度。
+  const isGroup = !!wp.group;
+  const isCur = isGroup ? wp.group.playing : ((wp === curWP) && dur > 0);
+  const pos = isGroup
+    ? (wp.group.dur ? Math.min(1, wp.group.now() / wp.group.dur) : 0)
+    : (isCur ? Math.min(1, wp.el.currentTime / dur) : 0);
+  const mid = h / 2;
+
+  if (!pk || !pk.length){
+    // 峰值没算出来(或还在加载): 画一条中轴线
+    g.fillStyle = 'rgba(152,160,176,.25)';
+    g.fillRect(0, mid - 0.5, w, 1);
+    return;
+  }
+
+  // 按像素列取峰值: 表格里一格只有 ~110px, 而 peaks 有 1000 个 bucket,
+  // 逐 bucket 画会完全叠在一起变成一块实心。这里把 bucket 映射到像素列,
+  // 每列取该范围内的最大值, 任何宽度下都是正确的包络。
+  const n = pk.length;
+  const cols = Math.max(1, Math.floor(w));
+  const step = n / cols;
+  for (let x = 0; x < cols; x++){
+    const a0 = Math.floor(x * step), a1 = Math.max(a0 + 1, Math.floor((x + 1) * step));
+    let a = 0;
+    for (let i = a0; i < a1 && i < n; i++) if (pk[i] > a) a = pk[i];
+    if (a <= 0) continue;
+    const hh = a * (mid - 1.5);
+    g.fillStyle = (x + 0.5) / cols <= pos ? wp.cOn : wp.cOff;
+    g.fillRect(x, mid - hh, 1, Math.max(1, hh * 2));
+  }
+}
+
+function seekTo(wp, ratio){
+  const dur = wp.dur || sharedAudio.duration;
+  if (!isFinite(dur) || dur <= 0) return;
+  sharedAudio.currentTime = Math.max(0, Math.min(dur, ratio * dur));
+  paint(wp);
+}
+
+/* 建一个波形播放器, 返回 DOM 元素 */
+function makeWave(src, opts){
+  opts = opts || {};
+  const wrap = document.createElement('div');
+  wrap.className = 'wp';
+  wrap.innerHTML =
+    '<button class="btn" type="button" title="播放/暂停">' + ICON_PLAY + '</button>' +
+    '<div class="cvwrap"><canvas class="cv"></canvas>' +
+      '<div class="dc"><span class="spin"></span><span class="dct"></span>' +
+      '<i class="dp"></i></div></div>' +
+    '<span class="tm">0:00</span>';
+  const btn = wrap.querySelector('.btn');
+  const cv = wrap.querySelector('.cv');
+  const tm = wrap.querySelector('.tm');
+  const dcBox = wrap.querySelector('.dc');
+  const dcTxt = wrap.querySelector('.dct');
+  const dcBar = wrap.querySelector('.dp');
+  const wp = {
+    el: sharedAudio, cv, btn, tm, src, dcBox, dcTxt, dcBar,
+    peaks: opts.peaks || null,
+    dur: opts.dur || 0,
+    cOn: opts.on || '#4f8cff',
+    cOff: opts.off || 'rgba(152,160,176,.30)',
+    key: opts.key || null,
+  };
+
+  function syncTime(t){
+    const cur = (t !== undefined) ? t
+      : (wp.group ? wp.group.now() : sharedAudio.currentTime);
+    tm.textContent = fmt(cur) + ' / ' + fmt(wp.dur || sharedAudio.duration || 0);
+  }
+  wp.syncTime = syncTime;
+
+  btn.addEventListener('click', e => {
+    e.stopPropagation();
+    if (wp.group){                          // 三路同步组
+      const gr = wp.group;
+      gr.ctxGet();                          // 同步栈内建/恢复 ctx(autoplay 策略)
+      // 正在播 或 正在加载(想要放) 都算"已启动" -> 再点就是暂停/取消
+      if ((gr.playing && gr._cur === wp) || (!gr.playing && gr._want)){
+        gr.pause(); wp.setPlaying(false);
+      }
+      else {
+        gr._cur = wp;
+        gr.setActive(wp.key2);              // 点哪一路播放: 只听那一路
+        gr.play(); wp.setPlaying(true);
+      }
+      return;
+    }
+    if (curWP === wp && !sharedAudio.paused){
+      sharedAudio.pause();
+      return;
+    }
+    if (sharedAudio.src !== new URL(src, location.href).href){
+      sharedAudio.src = src;
+      wp.dur = wp.dur || 0;
+    }
+    if (curWP && curWP !== wp) curWP.setPlaying(false);
+    curWP = wp;
+    sharedAudio.play().catch(() => {});
+  });
+
+  cv.addEventListener('click', e => {
+    if (wp.group){                          // 组内: 拖进度
+      const gr = wp.group;
+      gr.ctxGet();
+      const r = cv.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+      gr.seek(ratio);
+      return;
+    }
+    const r = cv.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+    const same = sharedAudio.src === new URL(src, location.href).href && sharedAudio.duration > 0;
+
+    if (curWP && curWP !== wp) curWP.setPlaying(false);
+    curWP = wp;
+
+    if (!same){
+      // 换源: play() 必须留在点击的同步栈里, 否则自动播放策略会拦(实测放到
+      // loadedmetadata 回调里就静默失败, 点波形毫无反应)。
+      sharedAudio.src = src;
+      wp.dur = 0;
+      const p = sharedAudio.play();
+      if (p && p.catch) p.catch(() => {});
+      const once = () => {
+        sharedAudio.removeEventListener('loadedmetadata', once);
+        wp.dur = sharedAudio.duration;
+        seekTo(wp, ratio);
+      };
+      if (sharedAudio.readyState >= 1) once();
+      else sharedAudio.addEventListener('loadedmetadata', once);
+      return;
+    }
+
+    // 同一条: 直接定位, 暂停中就继续播
+    wp.dur = sharedAudio.duration;
+    seekTo(wp, ratio);
+    if (sharedAudio.paused){
+      const p = sharedAudio.play();
+      if (p && p.catch) p.catch(() => {});
+    }
+  });
+
+  wp.setPlaying = on => {
+    wrap.classList.toggle('playing', on);
+    btn.innerHTML = on ? ICON_PAUSE : ICON_PLAY;
+    if (!on) paint(wp);
+  };
+  return { wrap, wp, btn, cv, tm, syncTime };
+}
+
+/* 全局只挂一套 Audio 事件, 更新"当前播放器" */
+function bindShared(){
+  const raf = () => {
+    if (curWP){
+      paint(curWP);
+      curWP.syncTime();
+      if (!sharedAudio.paused) requestAnimationFrame(raf);
+    }
+  };
+  sharedAudio.addEventListener('loadedmetadata', () => {
+    if (curWP){ curWP.dur = sharedAudio.duration; paint(curWP); curWP.syncTime(); }
+  });
+  sharedAudio.addEventListener('play', () => { if (curWP){ curWP.setPlaying(true); requestAnimationFrame(raf); } });
+  sharedAudio.addEventListener('pause', () => { if (curWP) curWP.setPlaying(false); });
+  sharedAudio.addEventListener('ended', () => { if (curWP) curWP.setPlaying(false); });
+  sharedAudio.addEventListener('timeupdate', () => { if (curWP) { paint(curWP); curWP.syncTime(); } });
+  window.addEventListener('resize', () => { if (curWP) paint(curWP); });
+}
+bindShared();
+
+/* 现场算波形: 用 WebAudio 解码(只给"结果"这一条用, demo 用预计算的 peaks) */
+let resultWP = null;
+const NB_BUCKETS = 1000;
+async function buildPeaksFromUrl(url){
+  try{
+    const buf = await (await fetch(url)).arrayBuffer();
+    const ctx = buildPeaksFromUrl._ctx ||
+      (buildPeaksFromUrl._ctx = new (window.AudioContext || window.webkitAudioContext)());
+    const ab = await ctx.decodeAudioData(buf);
+    const ch = ab.getChannelData(0);
+    const n = NB_BUCKETS, k = Math.floor(ch.length / n);
+    if (k < 1) return null;
+    const out = new Array(n).fill(0);
+    let mx = 0;
+    for (let i = 0; i < n; i++){
+      let m = 0;
+      const s = i * k;
+      for (let j = 0; j < k; j++){
+        const v = ch[s + j] < 0 ? -ch[s + j] : ch[s + j];
+        if (v > m) m = v;
+      }
+      out[i] = m;
+      if (m > mx) mx = m;
+    }
+    if (mx <= 0) return null;
+    for (let i = 0; i < n; i++) out[i] = Math.pow(out[i] / mx, 0.65);
+    return out;
+  }catch(e){ return null; }
+}
+
+// ---- demo 表格 ----
+const DEMO = [
+  { group: '节奏偏差音准正确', rows: [
+      { id:'446255', note:'4:58', user:'446255_261026114052019322', ref:'446255_261026114052019322_ref', out:'r_446255_261026114052019322' },
+      { id:'686815', note:'4:02', user:'686815_261026114721010677', ref:'686815_261026114721010677_ref', out:'r_686815_261026114721010677' },
+  ]},
+  { group: '节奏和音准都偏差', rows: [
+      { id:'445425', note:'4:23', user:'445425_261026120747018300', ref:'445425_261026120747018300_ref', out:'r_445425_261026120747018300' },
+      { id:'457790', note:'3:55', user:'457790_261026120811012766', ref:'457790_261026120811012766_ref', out:'r_457790_261026120811012766' },
+      { id:'463294', note:'4:38', user:'463294_261026120417008819', ref:'463294_261026120417008819_ref', out:'r_463294_261026120417008819' },
+  ]},
+  { group: '节奏正确音准偏差', rows: [
+      { id:'446351', note:'3:57', user:'446351_261026111827021179', ref:'446351_261026111827021179_ref', out:'r_446351_261026111827021179' },
+      { id:'464315', note:'3:48', user:'464315_261026114102012522', ref:'464315_261026114102012522_ref', out:'r_464315_261026114102012522' },
+  ]},
+  { group: '时间差很大（test）', rows: [
+      { id:'211521', note:'', user:'20261024_211521', ref:'20261024_211521_ref', out:'r_20261024_211521' },
+      { id:'211606', note:'', user:'20261024_211606', ref:'20261024_211606_ref', out:'r_20261024_211606' },
+  ]},
+];
+
+function cellFor(f, isOut, label, group){
+  const blk = document.createElement('div');
+  blk.className = 'vitem' + (isOut ? ' outc' : '');
+  const lab = document.createElement('span');
+  lab.className = 'vlab';
+  lab.textContent = label;
+  const win = document.createElement('div');
+  win.className = 'win';
+  const p = makeWave('/demo/' + f + '.m4a', {
+    key: f,
+    on: isOut ? '#7db3ff' : '#4f8cff',
+    off: isOut ? '#2b3648' : '#333b49',
+  });
+  p.wp.dur = 0;
+  if (group){
+    // 三路同步: 只有 M(静音切换); 点哪一路的播放键就只听那一路
+    const ctl = document.createElement('span');
+    ctl.className = 'ctl';
+    const dsrc = p.wp.src || ('/demo/' + f + '.m4a');
+    ctl.innerHTML =
+      '<b class="m" title="静音/取消静音">M</b>' +
+      '<a class="dl2" title="下载该路音频" download href="' + dsrc + '">↓</a>';
+    ctl.querySelector('.m').addEventListener('click', ev => {
+      ev.stopPropagation(); group.toggleMute(f);
+    });
+    p.wrap.appendChild(ctl);
+    p.wp.el = sharedAudio;              // paint 里 wp.el 引用兼容
+    p.wp.wrap = p.wrap;                 // wp 自引用 DOM(makeWave 返回结构里 wp 无 wrap)
+    group.add(p.wp, f);
+    // 默认不静音任何一路; 等用户点某一路的播放键后, 其余两路才自动静音
+  }
+  win.appendChild(p.wrap);
+  blk.appendChild(lab);
+  blk.appendChild(win);
+  return { blk, p };
+}
+
+const body = $('#demo-body');
+DEMO.forEach(g => {
+  const trg = document.createElement('tr');
+  trg.className = 'grp';
+  trg.innerHTML = '<td colspan="2">' + g.group + '</td>';
+  body.appendChild(trg);
+  g.rows.forEach(r => {
+    const tr = document.createElement('tr');
+    tr.className = 'syncrow';
+    const tid = document.createElement('td');
+    tid.className = 'id';
+    tid.innerHTML = r.id + '<small>' + r.note + '</small>';
+    tr.appendChild(tid);
+    const td = document.createElement('td');
+    td.className = 'au vstack';
+    const grp = new SyncGroup(); syncGroups.push(grp);
+    const cells = [cellFor(r.user, false, '跑调输入', grp),
+                   cellFor(r.ref, false, '参考音频', grp),
+                   cellFor(r.out, true, '输出', grp)];
+    cells.forEach(c => td.appendChild(c.blk));
+    tr.appendChild(td);
+    body.appendChild(tr);
+    r._cells = cells; r._group = grp;
+  });
+});
+
+// 峰值到位后统一重绘(不等音频下载: 波形立刻可见)
+peaksReady.then(() => {
+  DEMO.forEach(g => g.rows.forEach(r => (r._cells || []).forEach(c => {
+    c.p.wp.peaks = PEAKS[c.p.wp.key] || null;
+    paint(c.p.wp);
+  })));
+});
+// 首帧先画一遍中轴线, 避免空白
+requestAnimationFrame(() => {
+  DEMO.forEach(g => g.rows.forEach(r => (r._cells || []).forEach(c => paint(c.p.wp))));
+});
+
+window.addEventListener('beforeunload', () => {
+  syncGroups.forEach(g => g.pause());
+  sharedAudio.pause();
+});
+
+/* ---- 空格键 暂停/继续 ----
+   目标: "开始播放以后" 按空格切换暂停/继续, 与点击播放按钮等效。
+   - 输入框/文本域聚焦时不拦截(打字优先)。
+   - 三路同步组在播 -> pause; 刚被空格暂停的组(_spacePaused) -> play。
+   - 单路(sharedAudio)在播 -> pause; 暂停中且 curWP 有源 -> resume(留在手势栈内,
+     浏览器把 keydown 视作用户手势, play() 不会被 autoplay 策略拦)。 */
+let _spaceGroup = null;      // 最近一次被空格操作的同步组(暂停后还能找回它继续)
+window.addEventListener('keydown', ev => {
+  if (ev.code !== 'Space' && ev.key !== ' ') return;
+  const t = ev.target;
+  const tag = (t && t.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'textarea' || tag === 'select' || (t && t.isContentEditable)) return;
+  if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  // 三路同步组优先: 在播的 -> 暂停; 刚被空格暂停的 -> 继续
+  let g = null;
+  for (const sg of syncGroups){ if (sg.playing || sg._want){ g = sg; break; } }
+  if (g){
+    _spaceGroup = g;
+    g.ctxGet();
+    g.pause();
+    g.members.forEach(m => m.wp.setPlaying && m.wp.setPlaying(false));
+    return;
+  }
+  if (_spaceGroup){
+    // 恢复刚才那组(播放/暂停都可能, 看它自己的状态)
+    _spaceGroup.ctxGet();
+    _spaceGroup.play();
+    _spaceGroup.members.forEach(m => m.wp.setPlaying && m.wp.setPlaying(true));
+    return;
+  }
+  // 单路播放器
+  if (curWP){
+    if (!sharedAudio.paused){ sharedAudio.pause(); }
+    else if (sharedAudio.src){
+      const p = sharedAudio.play();
+      if (p && p.catch) p.catch(() => {});
+    }
+  }
+});
+
+// ---- 排队状态轮询 ----
+let pollTimer = null;
+let uploading = false, uploadPct = 0;   // /submit 大文件上传进度(原来静默, 页面无反馈)
+async function poll(){
+  try{
+    const r = await fetch('/status');
+    const d = await r.json();
+    const dot = $('#qdot'), t = $('#qtext');
+    if (uploading){
+      dot.classList.add('live');
+      t.textContent = '正在上传音频 ' + uploadPct + '%…';
+      pollTimer = setTimeout(poll, 1000);
+      return;
+    }
+    const mine = myJob ? (d.running || []).find(j => j.job === myJob) : null;
+    if (mine){
+      dot.classList.add('live');
+      t.textContent = '正在处理你的任务… ' + (stageText[mine.stage] || mine.stage || '');
+    } else if (myJob){
+      // 不在 running: 要么在排队, 要么刚做完/失败 —— 问一次 /job/<id>
+      try{
+        const rj = await fetch('/job/' + myJob);
+        const dj = await rj.json();
+        if (dj.state === 'queued'){
+          const pos = (dj.position !== undefined) ? dj.position : (queuePos || 1);
+          dot.classList.add('live');
+          t.textContent = '排队中，当前第 ' + (pos + 1) + ' 位…';
+        } else if (dj.state === 'done'){
+          dot.classList.remove('live');
+          if (Date.now() - doneAt < 60000){
+            t.textContent = '处理完成 ↓ 结果在下方';
+            t.style.cursor = 'pointer';
+            t.onclick = () => {
+              $('#result').scrollIntoView({behavior:'smooth', block:'nearest'});
+              revealResult();
+            };
+          } else {
+            t.textContent = '空闲，可以直接处理';
+            t.style.cursor = '';
+            t.onclick = null;
+          }
+        } else if (dj.state === 'failed'){
+          dot.classList.remove('live');
+          t.textContent = '上次任务失败，可直接重新提交';
+        } else {
+          dot.classList.add('live');
+          t.textContent = '正在处理你的任务…';
+        }
+      }catch(e2){
+        dot.classList.add('live');
+        t.textContent = '正在处理你的任务…';
+      }
+    } else if (d.running && d.running.length){
+      dot.classList.add('live');
+      t.textContent = d.running.length === 1
+        ? '有 1 个任务正在处理'
+        : '有 ' + d.running.length + ' 个任务正在处理';
+    } else {
+      dot.classList.remove('live');
+      t.textContent = '空闲，可以直接处理';
+    }
+  }catch(e){
+    $('#qtext').textContent = '状态获取失败，稍后重试';
+    $('#qdot').classList.remove('live');
+  }
+  pollTimer = setTimeout(poll, 2000);
+}
+poll();
+
+// ---- 处理选项折叠 ----
+(() => {
+  const tg = $('#adv-toggle'), body = $('#adv-body');
+  if (!tg || !body) return;
+  const set = open => {
+    body.hidden = !open;
+    tg.textContent = open ? '收起 ▴' : '高级选项 ▸';
+    tg.setAttribute('aria-expanded', open ? 'true' : 'false');
+  };
+  tg.addEventListener('click', ev => { ev.preventDefault(); set(body.hidden); });
+  tg.addEventListener('keydown', ev => {
+    if (ev.key === 'Enter' || ev.key === ' '){ ev.preventDefault(); set(body.hidden); }
+  });
+  set(false);                        // 默认收起
+})();
+
+// ---- 提交 ----
+let myJob = null, queuePos = null, startedAt = 0, estSec = 0, doneAt = 0;
+
+// 结果卡就在「开始处理」按钮下方, 一般已在视口内 —— 只在看不见时才滚,
+// 且用 nearest 保留按钮/状态行的上下文(block:'start' 会把它们顶出屏幕)。
+function revealResult(){
+  const el = $('#result');
+  const b = el.getBoundingClientRect();
+  const hidden = b.top > window.innerHeight - 80 || b.bottom < 0;
+  if (hidden){
+    try{ el.scrollIntoView({behavior:'smooth', block:'nearest'}); }
+    catch(_){ window.scrollTo(0, el.offsetTop - 80); }
+  }
+  el.classList.add('just-done');
+  setTimeout(() => el.classList.remove('just-done'), 2400);
+}
+const stageText = {
+  upload: '上传中', queued: '排队中', prep: '特征提取与对齐',
+  refine: '对齐精修', gate: '门控检测', synth: '重合成', post: '后处理',
+  done: '完成', resident: '模型推理'
+};
+
+$('#f').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  $('#err').textContent = '';
+  if (!userFile || !refFile){ $('#err').textContent = '请先选择两个音频文件'; return; }
+  $('#go').disabled = true;
+  $('#result').style.display = 'none';
+  const opts = {
+    gate: $('#opt_gate').checked,
+    multispk: $('#opt_multispk').checked,
+    tempo: $('#opt_tempo').checked,
+    octave: $('#opt_octave').checked,
+    f0_hybrid: $('#opt_f0_hybrid').checked,
+    backend: (document.querySelector('input[name=backend]:checked') || {}).value || 'samoye',
+  };
+  // ---- 分块上传 ----
+  // 隧道上行只有 ~30KB/s, 7.8MB 单请求要 250s, 撞 Cloudflare 100s 超时 -> 524 + HTML 错误页
+  // (踩过: 页面报 "Unexpected token '<'")。切 512KB 一块, 每块独立请求, 每块 <20s。
+  uploading = true; uploadPct = 0;
+  const totalBytes = userFile.size + refFile.size;
+  let sentBytes = 0;
+  const CHUNK = 512 * 1024;
+  const t0 = Date.now();
+
+  const setSt = t => { $('#st').textContent = t; };
+
+  async function postJSON(url, obj){
+    const r = await fetch(url, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(obj)
+    });
+    const txt = await r.text();
+    let d;
+    try{ d = JSON.parse(txt); }
+    catch(_){
+      // 524/502 之类 Cloudflare 错误页是 HTML
+      throw new Error('网关错误 (HTTP ' + r.status + ')，请稍后重试');
+    }
+    if (!r.ok || d.error) throw new Error(d.error || ('HTTP ' + r.status));
+    return d;
+  }
+
+  async function postChunk(uid, idx, blob, tries){
+    tries = tries || 3;
+    for (let k = 0; k < tries; k++){
+      const fd = new FormData();
+      fd.append('upload_id', uid);
+      fd.append('idx', String(idx));
+      fd.append('data', blob, 'chunk');
+      let r;
+      try{ r = await fetch('/up/chunk', {method: 'POST', body: fd}); }
+      catch(e){ if (k === tries - 1) throw new Error('网络中断，请重试'); continue; }
+      const txt = await r.text();
+      let d;
+      try{ d = JSON.parse(txt); }
+      catch(_){ if (k === tries - 1) throw new Error('网关错误 (HTTP ' + r.status + ')，请重试'); continue; }
+      if (r.ok && d.ok) return d;
+      if (k === tries - 1) throw new Error(d.error || ('HTTP ' + r.status));
+    }
+  }
+
+  async function uploadOne(file, name){
+    setSt('准备上传' + (name === 'user' ? '（你的音频）' : '（参考音频）') + '…');
+    const init = await postJSON('/up/init', {
+      name: name, filename: file.name, size: file.size
+    });
+    const uid = init.upload_id, cs = init.chunk || CHUNK;
+    const nChunks = Math.ceil(file.size / cs);
+    for (let idx = 0; idx < nChunks; idx++){
+      const blob = file.slice(idx * cs, Math.min((idx + 1) * cs, file.size));
+      await postChunk(uid, idx, blob);
+      sentBytes += blob.size;
+      const pct = Math.min(100, Math.round(sentBytes / totalBytes * 100));
+      uploadPct = pct;      // 顶部 poll() 读这个变量
+      const el = (Date.now() - t0) / 1000;
+      const speed = sentBytes / Math.max(el, 0.1);
+      const left = (totalBytes - sentBytes) / Math.max(speed, 1);
+      setSt('上传中 ' + pct + '%' +
+            (left > 3 ? '，约剩 ' + Math.ceil(left) + ' 秒' : '…'));
+    }
+    return uid;
+  }
+
+  (async () => {
+    try{
+      const uu = await uploadOne(userFile, 'user');
+      const ru = await uploadOne(refFile, 'ref');
+      setSt('提交中…');
+      const d = await postJSON('/submit2', {
+        user_upload: uu, ref_upload: ru,
+        user_name: userFile.name, ref_name: refFile.name, opts: opts
+      });
+      uploading = false;
+      myJob = d.job; queuePos = d.position;
+      startedAt = Date.now();
+      estSec = d.estimate_s || 90;
+      $('#st').textContent = queuePos > 0
+        ? '已排队，当前第 ' + (queuePos + 1) + ' 位…'
+        : '开始处理…';
+      $('#bar').classList.add('on');
+      waitJob();
+    }catch(e){
+      uploading = false;
+      $('#err').textContent = '提交失败：' + e.message;
+      $('#go').disabled = false;
+      $('#bar').classList.remove('on');
+    }
+  })();
+});
+
+async function waitJob(){
+  try{
+    const r = await fetch('/job/' + myJob);
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+
+    if (d.state === 'queued'){
+      queuePos = d.position;
+      $('#st').textContent = d.position > 0
+        ? '排队中，前面还有 ' + (d.position - 1) + ' 个任务…'
+        : '排队中…';
+      $('#bar').querySelector('i').style.width = '6%';
+      setTimeout(waitJob, 1800);
+      return;
+    }
+    if (d.state === 'failed'){
+      $('#st').textContent = '';
+      $('#err').textContent = '处理失败：' + (d.error || '未知错误');
+      $('#bar').classList.remove('on');
+      $('#go').disabled = false;
+      return;
+    }
+    if (d.state === 'done'){
+      $('#st').textContent = '完成，用时 ' + d.elapsed_s + ' 秒';
+      doneAt = Date.now();
+      setTimeout(revealResult, 120);
+      $('#bar').querySelector('i').style.width = '100%';
+      $('#dl').href = '/audio/' + myJob + '?download=1';
+      $('#dl').download = (d.out_name || 'aligned.wav');
+      // 结果也用同样的波形播放器(时长来自服务返回, 波形来自本次 WAV)
+      if (!resultWP){
+        const p = makeWave('/audio/' + myJob, { key: null, dur: d.duration_s || 0 });
+        $('#au-wrap').innerHTML = '';
+        $('#au-wrap').appendChild(p.wrap);
+        resultWP = p.wp;
+        p.wp.peaks = null;
+        // 结果文件是 wav, 峰值现算(整首读入解码, 一般 1-2 秒)
+        resultWP.syncTime();
+        buildPeaksFromUrl('/audio/' + myJob).then(pk => {
+          if (pk && resultWP) { resultWP.peaks = pk; paint(resultWP); resultWP.syncTime(); }
+        });
+      } else {
+        resultWP.src = '/audio/' + myJob;
+        resultWP.peaks = null;
+        resultWP.dur = d.duration_s || resultWP.dur;
+        resultWP.syncTime();
+        buildPeaksFromUrl('/audio/' + myJob).then(pk => {
+          if (pk) { resultWP.peaks = pk; paint(resultWP); }
+        });
+      }
+      $('#meta').textContent =
+        (d.duration_s ? d.duration_s.toFixed(1) + ' 秒 · ' : '') +
+        (d.svr ? d.svr : '') +
+        (d.svc_used ? ' · 参考侧 SVC' : '') +
+        (d.user_svc_used ? ' · 用户侧 SVC' : '') +
+        (d.resynth_used ? ' · 重合成输出（模型 f0 + 你的音色）' : '') +
+        (d.tempo ? ' · 节奏修正（参考 f0，内容已重排到参考时间轴）' : '') +
+        (d.octave_applied ? ' · 八度对齐（参考 f0 ' + d.octave_shift_st + ' 半音）' : '') +
+        (d.f0_hybrid ? ' · 增强 f0 识别（双验证平移 ' + (d.f0_hybrid_frames || 0) + ' 帧）' : '') +
+        (d.backend === 'sifigan' ? ' · 后端 SiFi-GAN（WORLD 包络 + 声码器）' : ' · 后端 samoye');
+      $('#result').style.display = 'block';
+      $('#go').disabled = false;
+      return;
+    }
+    // running
+    const pct = Math.min(94, Math.round((Date.now() - startedAt) / 1000 / estSec * 100));
+    $('#bar').querySelector('i').style.width = Math.max(8, pct) + '%';
+    $('#st').textContent = '处理中：' + (stageText[d.stage] || d.stage || '推理') +
+                           '（已 ' + d.elapsed_s + ' 秒）';
+    setTimeout(waitJob, 1800);
+  }catch(e){
+    $('#err').textContent = '查询状态失败：' + e.message;
+    $('#go').disabled = false;
+  }
+}
+</script>
+</body>
+</html>

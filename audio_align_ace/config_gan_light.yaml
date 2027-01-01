@@ -1,0 +1,59 @@
+# audio_align_ace 训练超参: ACE-Step VAE + FSQ 对齐模型。
+# 目标 = VAE latent 的 FSQ 码(64 维 @ 25Hz), 无 f0 输出头(音高已编进 latent)。
+
+# ---- 路径 ----
+root: /home/w-4090/projects/audio_edit
+cache_dir: /home/w-4090/projects/audio_edit/data/cache
+id_list: /home/w-4090/projects/audio_edit/data/cache/ids_complete.txt
+ckpt_dir: /home/w-4090/projects/audio_edit/models/audio_align_ace_gan_light/ckpts
+
+# ---- 模型 ----
+model:
+  d_model: 768
+  n_head: 12
+  n_enc_layers: 8
+  n_dec_layers: 8
+  d_ff: 3072
+  dropout: 0.1
+  ppg_dim: 1280
+  vec_dim: 256
+  latent_dim: 64        # VAE latent 维数(FSQ 头数)
+  fsq_levels: 17        # FSQ 每维级数(奇数)
+  fsq_scale_path: /home/w-4090/projects/audio_edit/audio_align_ace/fsq_scale.npy
+  rope_base: 10000.0
+  max_seq_len: 8192
+
+# ---- 数据 ----
+data:
+  chunk_s: 30
+  sample_rate: 48000
+  model_rate: 25.0       # 模型内部帧率 = VAE latent 帧率
+  feat_rate: 50.0        # ppg/vec 原生 50Hz -> 池化 2 到 25Hz
+  f0_rate: 100.0         # f0/pd 原生 100Hz -> 池化 4 到 25Hz
+  num_workers: 8
+  pin_memory: true
+  val_fraction: 0.01
+
+# ---- 训练 ----
+train:
+  batch_size: 11
+  epochs: 300
+  lr: 1.0e-4
+  warmup_steps: 2000
+  min_lr: 1.0e-6
+  weight_decay: 0.01
+  grad_clip: 1.0
+  log_every: 20
+  save_every: 2000
+  eval_every: 1000
+  seed: 0
+  fp16: false
+  code_dim_weight: scale   # none | scale: 逐维 CE 权重(scale=用 fsq_scale 归一化到均值 1)
+
+  # latent 判别器(打 250Hz drone): 逼预测 latent 落回流形
+  gan:
+    enable: true            # 是否启用
+    start_step: 0        # 前 N 步只 CE, 之后开判别器
+    lr: 1.0e-4              # 判别器学习率
+    adv_weight: 0.3         # 对抗 loss 权重(LSGAN)
+    fm_weight: 0.3          # feature matching 权重

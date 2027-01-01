@@ -1,0 +1,47 @@
+root: /home/w-4090/projects/audio_edit
+cache_dir: /home/w-4090/projects/audio_edit/data/cache
+id_list: /home/w-4090/projects/audio_edit/data/cache/ids_complete.txt
+ckpt_dir: /home/w-4090/projects/audio_edit/models/audio_align_ace_big/ckpts
+
+model:
+  d_model: 1024
+  n_head: 16
+  n_enc_layers: 9
+  n_dec_layers: 9
+  d_ff: 4096
+  dropout: 0.1
+  ppg_dim: 1280
+  vec_dim: 256
+  latent_dim: 64
+  fsq_levels: 17
+  fsq_scale_path: /home/w-4090/projects/audio_edit/audio_align_ace/fsq_scale.npy
+  rope_base: 10000.0
+  max_seq_len: 8192
+
+data:
+  chunk_s: 30
+  sample_rate: 48000
+  model_rate: 25.0
+  feat_rate: 50.0
+  f0_rate: 100.0
+  num_workers: 8
+  pin_memory: true
+  val_fraction: 0.01
+
+train:
+  batch_size: 8
+  epochs: 200
+  lr: 1.0e-4
+  warmup_steps: 2000
+  min_lr: 1.0e-6
+  weight_decay: 0.01
+  grad_clip: 1.0
+  log_every: 20
+  save_every: 5000
+  eval_every: 5000
+  seed: 0
+  fp16: false
+  code_dim_weight: scale
+
+  gan:
+    enable: false

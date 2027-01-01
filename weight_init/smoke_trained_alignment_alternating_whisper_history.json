@@ -1,0 +1,14 @@
+[
+  {
+    "epoch": 1,
+    "clip": "0001.wav",
+    "dtw_loss": 0.5539836883544922,
+    "soft_dtw_per_frame": 0.5539836883544922,
+    "keypoint_loss": -0.9999545812606812,
+    "global_residual_sec": 0.0,
+    "mean_abs_segment_residual_sec": 0.0,
+    "global_soft_loss": 0.0,
+    "segment_soft_loss": -0.9999545812606812,
+    "bound_loss": 0.0
+  }
+]

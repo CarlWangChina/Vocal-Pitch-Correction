@@ -1,0 +1,55 @@
+# pitch_dit — 用 ACE-Step 1.5 turbo DiT 热启动的连续 latent 修音模型（diffpitch 替代）
+#
+# 设计要点（与旧 RVQ seq2seq 的差别）:
+#   - 目标从"RVQ 离散码"改为 ACE VAE 连续 latent (64ch @25Hz)，流匹配直接回归速度场，
+#     去掉量化瓶颈（RVQ 16×2048 + argmax CE 是旧管线音质差的核心原因之一）。
+#   - backbone 热启动自 acestep-v15-turbo 的 AceStepDiTModel（24 层 d=2048, patch=2,
+#     proj_in=192）。192 通道 = context_latents(128) + xt(64)，零手术原样继承:
+#       ctx 0-63   = flat_latent（原 src_latents 位，同语义"源歌声 latent"）
+#       ctx 64-127 = chunk_mask 广播（原位同语义）
+#       128-191    = xt（噪声插值的 latent，不动）
+#   - f0 不进 conv 通道（原权重在"latent+近常数 mask"上学得，塞高频 f0 会破坏
+#     热启动等价性）: 全部走 cross-attention —— F0Adapter(f0_pack31+flat64+mask1 →
+#     2048，25Hz 帧级) 过 DiT 自带 condition_embedder（该层热启动），K/V 可训。
+#
+# 训练目标: x0 = ori_latent（修好的），条件 = flat_latent（音高已拍平）+ 目标 f0 序列。
+#   x_t = t·noise + (1-t)·x0，模型预测 v = noise - x0（与 turbo 的 flow matching 一致）。
+
+model:
+  turbo_dir: /data/nfs/xiaoyu/audio_edit/pitch_dit/models/turbo   # config.json + model.safetensors（绝对路径; 相对路径会随 cwd 漂移）
+  vae_dir: /data/nfs/xiaoyu/audio_edit/models/ace-step/vae   # 已部署的 48k Oobleck VAE (322M)
+  d_model: 2048
+  n_layers: 24
+  patch_size: 2
+  latent_dim: 64
+  ctx_ch: 128           # turbo 真实布局: flat_latent 64 + mask 广播 64（勿改, 对位原 src_latents+chunk_mask）
+  enc_dim: 2048         # F0Adapter 输出维 = DiT hidden_size（condition_embedder 原样热启动）
+  f0_hz: 100            # f0 特征帧率
+  latent_hz: 25
+
+train:
+  out_dir: ./runs/pitchdit_v1
+  steps: 60000
+  scope: cond           # cond=冻结 trunk 只训 cross-attn k/v(+norm)+proj_out+adapter（P40 24G fp32 唯一可行; full AdamW 实测 OOM 25.2G>24G）
+  batch_gpu: 2          # 实测 peak 10.2G（B=2,T=600）
+  grad_accum: 4         # 有效 batch = 2×4×8卡 = 64
+  lr: 2e-5
+  wd: 0.01
+  warmup: 500
+  ema: 0.999
+  win_latent: 600               # 24s @25Hz（patch 后 300 token）
+  p_flat_drop: 0.10             # 条件 dropout: 整窗 flat+f0 全置 null
+  p_f0_null: 0.05               # 轻量: 只丢 f0 通道（保 flat latent）
+  noise_aug: 0.0                # flat latent 加噪幅度（先关）
+  use_ema_in_val: true
+  val_every: 500
+  save_every: 1000
+  log_every: 20
+  torch_dtype: float32          # P40 无 bf16；fp16 有下溢风险，先 fp32 + GradScaler
+  amp: false
+
+data:
+  root: /data/nfs/xiaoyu/audio_edit/pitch_dit_data/pilot   # npz 根目录（<root>/<stem>/pair.npz）
+  ids_file: /data/nfs/xiaoyu/audio_edit/pitch_dit_data/pilot_ids.txt
+  val_fraction: 0.2   # 5 首 pilot: 1 验 4 训
+  sr: 48000

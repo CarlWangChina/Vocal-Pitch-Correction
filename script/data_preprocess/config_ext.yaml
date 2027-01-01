@@ -1,0 +1,77 @@
+# audio_align_ace_rvq 训练超参: ACE-Step VAE + RVQ 对齐模型。
+# 目标 = VAE latent 的 RVQ 码(16 层 x 2048, 64 维 @ 25Hz) + 离散 f0 头。
+# RVQ 码本从真实 latent 学出, 反量化恒落 on-manifold, 治 250Hz drone。
+#
+# ext 训练 (2026-10-15, 用户指令): 语料换成 ext 短句集(px32k 870k + CleanYY + m4singer,
+# 共 891438 个 md5 命名 clip; 数字命名的旧音频 audio_ori_old 排除)。**从零训练, 不热启动,
+# 不加载增强训练权重**。目的与 phase4 相同: 让输出音色与跑调音频(ot 槽)尽可能一致 ——
+# ts 槽用 timeshift_svc_ext(时间偏移 + 随机换音色), 模型只能从 ot 槽取音色。
+# 产物隔离: 独立 ckpt 目录 ckpts_ext / 独立日志 / 独立 loss csv, 不覆盖任何既有文件。
+#
+# 与 config_phase4.yaml 的差异仅三处(其余超参完全照抄, 便于与 phase4 对照):
+#   1. ckpt_dir -> ckpts_ext
+#   2. 语料/路线指向 ext 派生集(在 preprocess_align.py 的 DATASETS 里已改指向)
+#   3. 注释与语料说明
+
+# ---- 路径 ----
+root: /home/w-4090/projects/audio_edit
+cache_dir: /home/w-4090/projects/audio_edit/data/cache
+id_list: /home/w-4090/projects/audio_edit/data/cache/ids.txt
+ckpt_dir: /home/w-4090/projects/audio_edit/models/audio_align_ace_rvq/ckpts_ext
+
+# ---- 模型 ----
+model:
+  d_model: 768
+  n_head: 12
+  n_enc_layers: 8
+  n_dec_layers: 8
+  d_ff: 3072
+  dropout: 0.1
+  ppg_dim: 1280
+  vec_dim: 256
+  mel_dim: 100          # 输入逐帧频谱包络(log-mel)维数, feat_dim = ppg+vec+2+mel = 1638
+  latent_dim: 64        # VAE latent 维数(RVQ 码字维数)
+  num_quantizers: 16    # RVQ 残差层数 Q
+  codebook_size: 2048   # 每层码字数 V
+  f0_bins: 257          # f0 输出头类别数(0=unvoiced + 256 voiced)
+  rvq_codebook_path: /home/w-4090/projects/audio_edit/audio_align_ace_rvq/rvq_codebook.npy
+  rope_base: 10000.0
+  max_seq_len: 8192
+
+# ---- 数据 ----
+data:
+  chunk_s: 30
+  sample_rate: 48000
+  model_rate: 25.0       # 模型内部帧率 = VAE latent 帧率
+  feat_rate: 50.0        # ppg/vec 原生 50Hz -> 池化 2 到 25Hz
+  f0_rate: 100.0         # f0/pd 原生 100Hz -> 池化 4 到 25Hz
+  num_workers: 8
+  prefetch_factor: 1
+  pin_memory: true
+  val_fraction: 0.01
+  # ts 槽(音准来源) = 时间偏移+换音色; ot 槽(节奏/参考输入) = 跑调。
+  # ext 语料: ts_route 指 cache/timeshift_svc(内容 = timeshift_ext, 音色随机换自 spk16k),
+  # ot_route 指 cache/outtune(内容 = outtune_ext)。
+  ts_route: timeshift_svc
+  ot_route: outtune
+
+# ---- 训练 ----
+train:
+  batch_size: 96
+  epochs: 10000            # phase 4: 从零训练, 10000 上限(实际由步数/中断决定)
+  lr: 2.0e-4
+  warmup_steps: 900     # batch 96×7 卡, 与 phase3 相同
+  min_lr: 1.0e-6
+  weight_decay: 0.01
+  grad_clip: 1.0
+  log_every: 10
+  save_every: 1000      # latest.pt 的刷新间隔(不再存 step{N}.pt)
+  eval_every: 1000
+  seed: 0
+  fp16: false
+  f0_loss_weight: 1.0    # f0 输出头 CE 权重(与 RVQ 码 CE 并列)
+  # RVQ 逐层权重: 与 phase3 相同(前 12 层主结构近指数衰减, 尾部 4 层小值不设 0)。
+  rvq_head_weights: [1.0, 0.9, 0.81, 0.729, 0.2, 0.17, 0.15, 0.13,
+                     0.11, 0.09, 0.08, 0.07, 0.005, 0.005, 0.005, 0.005]
+  warm_start_ckpt: null  # phase 4: 不热启动
+  rvq_soft_l2_weight: 0.5  # 软读出对齐: ||Σ_q E_p[码字] − 真值码反量化 latent||²/D。

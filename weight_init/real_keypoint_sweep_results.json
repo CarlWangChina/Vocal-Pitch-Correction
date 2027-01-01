@@ -1,0 +1,1123 @@
+{
+  "data": {
+    "ori_dir": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-5#有一种悲伤",
+    "ref_dir": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-3#有一种悲伤",
+    "clips": [
+      "0003.wav",
+      "0004.wav",
+      "0005.wav",
+      "0006.wav",
+      "0007.wav",
+      "0008.wav",
+      "0009.wav",
+      "0010.wav",
+      "0011.wav",
+      "0012.wav",
+      "0013.wav",
+      "0014.wav",
+      "0015.wav",
+      "0016.wav",
+      "0017.wav",
+      "0018.wav",
+      "0019.wav",
+      "0020.wav",
+      "0021.wav",
+      "0022.wav",
+      "0023.wav",
+      "0024.wav",
+      "0025.wav",
+      "0026.wav",
+      "0027.wav",
+      "0028.wav",
+      "0029.wav"
+    ]
+  },
+  "device": "cuda:2",
+  "sample_rate": 48000,
+  "checkpoint": "/home/w-4090/projects/audio_edit/weight_init/initial_keypoint_aligner.pt",
+  "cases": [
+    {
+      "clip": "0003.wav",
+      "ori_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-5#有一种悲伤/0003.wav",
+      "ref_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-3#有一种悲伤/0003.wav",
+      "ori_duration_sec": 4.470020833333334,
+      "ref_duration_sec": 2.735,
+      "ori_peak_count": 0,
+      "ref_peak_count": 0,
+      "global_shift_sec": 0.0,
+      "global_shift_samples": 0,
+      "raw_segment_shifts": [
+        0
+      ],
+      "final_segment_shifts": [
+        0
+      ],
+      "segment_shifts": [
+        [
+          0,
+          2,
+          0.0
+        ]
+      ],
+      "waveform_samples": 214561,
+      "max_abs_waveform_error": 0.0,
+      "checks": {
+        "lufs_available_equal": true,
+        "filled_lufs_equal": true,
+        "ori_peak_seconds_equal": true,
+        "ref_peaks_equal": true,
+        "loud_segments_equal": true,
+        "global_shift_equal": true,
+        "global_shift_samples_equal": true,
+        "raw_segment_shifts_equal": true,
+        "segment_shifts_equal": true,
+        "waveform_shape_equal": true,
+        "waveform_equal": true,
+        "all_residuals_zero": true
+      }
+    },
+    {
+      "clip": "0004.wav",
+      "ori_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-5#有一种悲伤/0004.wav",
+      "ref_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-3#有一种悲伤/0004.wav",
+      "ori_duration_sec": 2.6200208333333332,
+      "ref_duration_sec": 2.025,
+      "ori_peak_count": 1,
+      "ref_peak_count": 0,
+      "global_shift_sec": 0.0,
+      "global_shift_samples": 0,
+      "raw_segment_shifts": [
+        0
+      ],
+      "final_segment_shifts": [
+        0
+      ],
+      "segment_shifts": [
+        [
+          0,
+          2,
+          0.0
+        ]
+      ],
+      "waveform_samples": 125761,
+      "max_abs_waveform_error": 0.0,
+      "checks": {
+        "lufs_available_equal": true,
+        "filled_lufs_equal": true,
+        "ori_peak_seconds_equal": true,
+        "ref_peaks_equal": true,
+        "loud_segments_equal": true,
+        "global_shift_equal": true,
+        "global_shift_samples_equal": true,
+        "raw_segment_shifts_equal": true,
+        "segment_shifts_equal": true,
+        "waveform_shape_equal": true,
+        "waveform_equal": true,
+        "all_residuals_zero": true
+      }
+    },
+    {
+      "clip": "0005.wav",
+      "ori_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-5#有一种悲伤/0005.wav",
+      "ref_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-3#有一种悲伤/0005.wav",
+      "ori_duration_sec": 4.245,
+      "ref_duration_sec": 3.92,
+      "ori_peak_count": 1,
+      "ref_peak_count": 1,
+      "global_shift_sec": -1.2,
+      "global_shift_samples": -57600,
+      "raw_segment_shifts": [
+        0
+      ],
+      "final_segment_shifts": [
+        0
+      ],
+      "segment_shifts": [
+        [
+          0,
+          3,
+          0.0
+        ]
+      ],
+      "waveform_samples": 203760,
+      "max_abs_waveform_error": 0.0,
+      "checks": {
+        "lufs_available_equal": true,
+        "filled_lufs_equal": true,
+        "ori_peak_seconds_equal": true,
+        "ref_peaks_equal": true,
+        "loud_segments_equal": true,
+        "global_shift_equal": true,
+        "global_shift_samples_equal": true,
+        "raw_segment_shifts_equal": true,
+        "segment_shifts_equal": true,
+        "waveform_shape_equal": true,
+        "waveform_equal": true,
+        "all_residuals_zero": true
+      }
+    },
+    {
+      "clip": "0006.wav",
+      "ori_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-5#有一种悲伤/0006.wav",
+      "ref_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-3#有一种悲伤/0006.wav",
+      "ori_duration_sec": 4.3150208333333335,
+      "ref_duration_sec": 2.805,
+      "ori_peak_count": 1,
+      "ref_peak_count": 0,
+      "global_shift_sec": 0.0,
+      "global_shift_samples": 0,
+      "raw_segment_shifts": [
+        0
+      ],
+      "final_segment_shifts": [
+        0
+      ],
+      "segment_shifts": [
+        [
+          0,
+          2,
+          0.0
+        ]
+      ],
+      "waveform_samples": 207121,
+      "max_abs_waveform_error": 0.0,
+      "checks": {
+        "lufs_available_equal": true,
+        "filled_lufs_equal": true,
+        "ori_peak_seconds_equal": true,
+        "ref_peaks_equal": true,
+        "loud_segments_equal": true,
+        "global_shift_equal": true,
+        "global_shift_samples_equal": true,
+        "raw_segment_shifts_equal": true,
+        "segment_shifts_equal": true,
+        "waveform_shape_equal": true,
+        "waveform_equal": true,
+        "all_residuals_zero": true
+      }
+    },
+    {
+      "clip": "0007.wav",
+      "ori_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-5#有一种悲伤/0007.wav",
+      "ref_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-3#有一种悲伤/0007.wav",
+      "ori_duration_sec": 2.7000208333333333,
+      "ref_duration_sec": 2.21,
+      "ori_peak_count": 0,
+      "ref_peak_count": 0,
+      "global_shift_sec": 0.0,
+      "global_shift_samples": 0,
+      "raw_segment_shifts": [
+        0
+      ],
+      "final_segment_shifts": [
+        0
+      ],
+      "segment_shifts": [
+        [
+          0,
+          2,
+          0.0
+        ]
+      ],
+      "waveform_samples": 129601,
+      "max_abs_waveform_error": 0.0,
+      "checks": {
+        "lufs_available_equal": true,
+        "filled_lufs_equal": true,
+        "ori_peak_seconds_equal": true,
+        "ref_peaks_equal": true,
+        "loud_segments_equal": true,
+        "global_shift_equal": true,
+        "global_shift_samples_equal": true,
+        "raw_segment_shifts_equal": true,
+        "segment_shifts_equal": true,
+        "waveform_shape_equal": true,
+        "waveform_equal": true,
+        "all_residuals_zero": true
+      }
+    },
+    {
+      "clip": "0008.wav",
+      "ori_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-5#有一种悲伤/0008.wav",
+      "ref_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-3#有一种悲伤/0008.wav",
+      "ori_duration_sec": 2.6300208333333335,
+      "ref_duration_sec": 2.915,
+      "ori_peak_count": 1,
+      "ref_peak_count": 1,
+      "global_shift_sec": -0.3899999999999999,
+      "global_shift_samples": -18719,
+      "raw_segment_shifts": [
+        0
+      ],
+      "final_segment_shifts": [
+        0
+      ],
+      "segment_shifts": [
+        [
+          0,
+          2,
+          0.0
+        ]
+      ],
+      "waveform_samples": 126241,
+      "max_abs_waveform_error": 0.0,
+      "checks": {
+        "lufs_available_equal": true,
+        "filled_lufs_equal": true,
+        "ori_peak_seconds_equal": true,
+        "ref_peaks_equal": true,
+        "loud_segments_equal": true,
+        "global_shift_equal": true,
+        "global_shift_samples_equal": true,
+        "raw_segment_shifts_equal": true,
+        "segment_shifts_equal": true,
+        "waveform_shape_equal": true,
+        "waveform_equal": true,
+        "all_residuals_zero": true
+      }
+    },
+    {
+      "clip": "0009.wav",
+      "ori_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-5#有一种悲伤/0009.wav",
+      "ref_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-3#有一种悲伤/0009.wav",
+      "ori_duration_sec": 3.790020833333333,
+      "ref_duration_sec": 2.225,
+      "ori_peak_count": 1,
+      "ref_peak_count": 1,
+      "global_shift_sec": -0.55,
+      "global_shift_samples": -26400,
+      "raw_segment_shifts": [
+        0
+      ],
+      "final_segment_shifts": [
+        0
+      ],
+      "segment_shifts": [
+        [
+          0,
+          2,
+          0.0
+        ]
+      ],
+      "waveform_samples": 181921,
+      "max_abs_waveform_error": 0.0,
+      "checks": {
+        "lufs_available_equal": true,
+        "filled_lufs_equal": true,
+        "ori_peak_seconds_equal": true,
+        "ref_peaks_equal": true,
+        "loud_segments_equal": true,
+        "global_shift_equal": true,
+        "global_shift_samples_equal": true,
+        "raw_segment_shifts_equal": true,
+        "segment_shifts_equal": true,
+        "waveform_shape_equal": true,
+        "waveform_equal": true,
+        "all_residuals_zero": true
+      }
+    },
+    {
+      "clip": "0010.wav",
+      "ori_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-5#有一种悲伤/0010.wav",
+      "ref_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-3#有一种悲伤/0010.wav",
+      "ori_duration_sec": 4.495,
+      "ref_duration_sec": 3.165,
+      "ori_peak_count": 0,
+      "ref_peak_count": 0,
+      "global_shift_sec": 0.0,
+      "global_shift_samples": 0,
+      "raw_segment_shifts": [
+        0
+      ],
+      "final_segment_shifts": [
+        0
+      ],
+      "segment_shifts": [
+        [
+          0,
+          3,
+          0.0
+        ]
+      ],
+      "waveform_samples": 215760,
+      "max_abs_waveform_error": 0.0,
+      "checks": {
+        "lufs_available_equal": true,
+        "filled_lufs_equal": true,
+        "ori_peak_seconds_equal": true,
+        "ref_peaks_equal": true,
+        "loud_segments_equal": true,
+        "global_shift_equal": true,
+        "global_shift_samples_equal": true,
+        "raw_segment_shifts_equal": true,
+        "segment_shifts_equal": true,
+        "waveform_shape_equal": true,
+        "waveform_equal": true,
+        "all_residuals_zero": true
+      }
+    },
+    {
+      "clip": "0011.wav",
+      "ori_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-5#有一种悲伤/0011.wav",
+      "ref_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-3#有一种悲伤/0011.wav",
+      "ori_duration_sec": 7.700020833333333,
+      "ref_duration_sec": 3.125,
+      "ori_peak_count": 1,
+      "ref_peak_count": 0,
+      "global_shift_sec": 0.0,
+      "global_shift_samples": 0,
+      "raw_segment_shifts": [
+        0
+      ],
+      "final_segment_shifts": [
+        0
+      ],
+      "segment_shifts": [
+        [
+          0,
+          3,
+          0.0
+        ]
+      ],
+      "waveform_samples": 369601,
+      "max_abs_waveform_error": 0.0,
+      "checks": {
+        "lufs_available_equal": true,
+        "filled_lufs_equal": true,
+        "ori_peak_seconds_equal": true,
+        "ref_peaks_equal": true,
+        "loud_segments_equal": true,
+        "global_shift_equal": true,
+        "global_shift_samples_equal": true,
+        "raw_segment_shifts_equal": true,
+        "segment_shifts_equal": true,
+        "waveform_shape_equal": true,
+        "waveform_equal": true,
+        "all_residuals_zero": true
+      }
+    },
+    {
+      "clip": "0012.wav",
+      "ori_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-5#有一种悲伤/0012.wav",
+      "ref_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-3#有一种悲伤/0012.wav",
+      "ori_duration_sec": 4.375020833333333,
+      "ref_duration_sec": 3.68,
+      "ori_peak_count": 1,
+      "ref_peak_count": 1,
+      "global_shift_sec": -0.4099999999999997,
+      "global_shift_samples": -19679,
+      "raw_segment_shifts": [
+        0
+      ],
+      "final_segment_shifts": [
+        0
+      ],
+      "segment_shifts": [
+        [
+          0,
+          3,
+          0.0
+        ]
+      ],
+      "waveform_samples": 210001,
+      "max_abs_waveform_error": 0.0,
+      "checks": {
+        "lufs_available_equal": true,
+        "filled_lufs_equal": true,
+        "ori_peak_seconds_equal": true,
+        "ref_peaks_equal": true,
+        "loud_segments_equal": true,
+        "global_shift_equal": true,
+        "global_shift_samples_equal": true,
+        "raw_segment_shifts_equal": true,
+        "segment_shifts_equal": true,
+        "waveform_shape_equal": true,
+        "waveform_equal": true,
+        "all_residuals_zero": true
+      }
+    },
+    {
+      "clip": "0013.wav",
+      "ori_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-5#有一种悲伤/0013.wav",
+      "ref_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-3#有一种悲伤/0013.wav",
+      "ori_duration_sec": 7.455,
+      "ref_duration_sec": 9.325,
+      "ori_peak_count": 2,
+      "ref_peak_count": 2,
+      "global_shift_sec": -0.1500000000000008,
+      "global_shift_samples": -7200,
+      "raw_segment_shifts": [
+        0
+      ],
+      "final_segment_shifts": [
+        0
+      ],
+      "segment_shifts": [
+        [
+          0,
+          7,
+          0.0
+        ]
+      ],
+      "waveform_samples": 357840,
+      "max_abs_waveform_error": 0.0,
+      "checks": {
+        "lufs_available_equal": true,
+        "filled_lufs_equal": true,
+        "ori_peak_seconds_equal": true,
+        "ref_peaks_equal": true,
+        "loud_segments_equal": true,
+        "global_shift_equal": true,
+        "global_shift_samples_equal": true,
+        "raw_segment_shifts_equal": true,
+        "segment_shifts_equal": true,
+        "waveform_shape_equal": true,
+        "waveform_equal": true,
+        "all_residuals_zero": true
+      }
+    },
+    {
+      "clip": "0014.wav",
+      "ori_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-5#有一种悲伤/0014.wav",
+      "ref_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-3#有一种悲伤/0014.wav",
+      "ori_duration_sec": 3.4750208333333332,
+      "ref_duration_sec": 6.4,
+      "ori_peak_count": 1,
+      "ref_peak_count": 0,
+      "global_shift_sec": 0.0,
+      "global_shift_samples": 0,
+      "raw_segment_shifts": [
+        0
+      ],
+      "final_segment_shifts": [
+        0
+      ],
+      "segment_shifts": [
+        [
+          0,
+          3,
+          0.0
+        ]
+      ],
+      "waveform_samples": 166801,
+      "max_abs_waveform_error": 0.0,
+      "checks": {
+        "lufs_available_equal": true,
+        "filled_lufs_equal": true,
+        "ori_peak_seconds_equal": true,
+        "ref_peaks_equal": true,
+        "loud_segments_equal": true,
+        "global_shift_equal": true,
+        "global_shift_samples_equal": true,
+        "raw_segment_shifts_equal": true,
+        "segment_shifts_equal": true,
+        "waveform_shape_equal": true,
+        "waveform_equal": true,
+        "all_residuals_zero": true
+      }
+    },
+    {
+      "clip": "0015.wav",
+      "ori_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-5#有一种悲伤/0015.wav",
+      "ref_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-3#有一种悲伤/0015.wav",
+      "ori_duration_sec": 5.935,
+      "ref_duration_sec": 5.285,
+      "ori_peak_count": 1,
+      "ref_peak_count": 1,
+      "global_shift_sec": -0.9199999999999999,
+      "global_shift_samples": -44160,
+      "raw_segment_shifts": [
+        0
+      ],
+      "final_segment_shifts": [
+        0
+      ],
+      "segment_shifts": [
+        [
+          0,
+          5,
+          0.0
+        ]
+      ],
+      "waveform_samples": 284880,
+      "max_abs_waveform_error": 0.0,
+      "checks": {
+        "lufs_available_equal": true,
+        "filled_lufs_equal": true,
+        "ori_peak_seconds_equal": true,
+        "ref_peaks_equal": true,
+        "loud_segments_equal": true,
+        "global_shift_equal": true,
+        "global_shift_samples_equal": true,
+        "raw_segment_shifts_equal": true,
+        "segment_shifts_equal": true,
+        "waveform_shape_equal": true,
+        "waveform_equal": true,
+        "all_residuals_zero": true
+      }
+    },
+    {
+      "clip": "0016.wav",
+      "ori_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-5#有一种悲伤/0016.wav",
+      "ref_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-3#有一种悲伤/0016.wav",
+      "ori_duration_sec": 2.6100208333333335,
+      "ref_duration_sec": 4.51,
+      "ori_peak_count": 1,
+      "ref_peak_count": 1,
+      "global_shift_sec": 0.45999999999999996,
+      "global_shift_samples": 22080,
+      "raw_segment_shifts": [
+        0
+      ],
+      "final_segment_shifts": [
+        0
+      ],
+      "segment_shifts": [
+        [
+          0,
+          2,
+          0.0
+        ]
+      ],
+      "waveform_samples": 147361,
+      "max_abs_waveform_error": 0.0,
+      "checks": {
+        "lufs_available_equal": true,
+        "filled_lufs_equal": true,
+        "ori_peak_seconds_equal": true,
+        "ref_peaks_equal": true,
+        "loud_segments_equal": true,
+        "global_shift_equal": true,
+        "global_shift_samples_equal": true,
+        "raw_segment_shifts_equal": true,
+        "segment_shifts_equal": true,
+        "waveform_shape_equal": true,
+        "waveform_equal": true,
+        "all_residuals_zero": true
+      }
+    },
+    {
+      "clip": "0017.wav",
+      "ori_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-5#有一种悲伤/0017.wav",
+      "ref_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-3#有一种悲伤/0017.wav",
+      "ori_duration_sec": 3.03,
+      "ref_duration_sec": 4.28,
+      "ori_peak_count": 0,
+      "ref_peak_count": 0,
+      "global_shift_sec": 0.0,
+      "global_shift_samples": 0,
+      "raw_segment_shifts": [
+        0
+      ],
+      "final_segment_shifts": [
+        0
+      ],
+      "segment_shifts": [
+        [
+          0,
+          3,
+          0.0
+        ]
+      ],
+      "waveform_samples": 145440,
+      "max_abs_waveform_error": 0.0,
+      "checks": {
+        "lufs_available_equal": true,
+        "filled_lufs_equal": true,
+        "ori_peak_seconds_equal": true,
+        "ref_peaks_equal": true,
+        "loud_segments_equal": true,
+        "global_shift_equal": true,
+        "global_shift_samples_equal": true,
+        "raw_segment_shifts_equal": true,
+        "segment_shifts_equal": true,
+        "waveform_shape_equal": true,
+        "waveform_equal": true,
+        "all_residuals_zero": true
+      }
+    },
+    {
+      "clip": "0018.wav",
+      "ori_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-5#有一种悲伤/0018.wav",
+      "ref_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-3#有一种悲伤/0018.wav",
+      "ori_duration_sec": 4.990020833333333,
+      "ref_duration_sec": 3.5,
+      "ori_peak_count": 0,
+      "ref_peak_count": 1,
+      "global_shift_sec": 0.0,
+      "global_shift_samples": 0,
+      "raw_segment_shifts": [
+        0
+      ],
+      "final_segment_shifts": [
+        0
+      ],
+      "segment_shifts": [
+        [
+          0,
+          3,
+          0.0
+        ]
+      ],
+      "waveform_samples": 239521,
+      "max_abs_waveform_error": 0.0,
+      "checks": {
+        "lufs_available_equal": true,
+        "filled_lufs_equal": true,
+        "ori_peak_seconds_equal": true,
+        "ref_peaks_equal": true,
+        "loud_segments_equal": true,
+        "global_shift_equal": true,
+        "global_shift_samples_equal": true,
+        "raw_segment_shifts_equal": true,
+        "segment_shifts_equal": true,
+        "waveform_shape_equal": true,
+        "waveform_equal": true,
+        "all_residuals_zero": true
+      }
+    },
+    {
+      "clip": "0019.wav",
+      "ori_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-5#有一种悲伤/0019.wav",
+      "ref_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-3#有一种悲伤/0019.wav",
+      "ori_duration_sec": 4.100020833333334,
+      "ref_duration_sec": 3.0850208333333335,
+      "ori_peak_count": 1,
+      "ref_peak_count": 0,
+      "global_shift_sec": 0.0,
+      "global_shift_samples": 0,
+      "raw_segment_shifts": [
+        0
+      ],
+      "final_segment_shifts": [
+        0
+      ],
+      "segment_shifts": [
+        [
+          0,
+          3,
+          0.0
+        ]
+      ],
+      "waveform_samples": 196801,
+      "max_abs_waveform_error": 0.0,
+      "checks": {
+        "lufs_available_equal": true,
+        "filled_lufs_equal": true,
+        "ori_peak_seconds_equal": true,
+        "ref_peaks_equal": true,
+        "loud_segments_equal": true,
+        "global_shift_equal": true,
+        "global_shift_samples_equal": true,
+        "raw_segment_shifts_equal": true,
+        "segment_shifts_equal": true,
+        "waveform_shape_equal": true,
+        "waveform_equal": true,
+        "all_residuals_zero": true
+      }
+    },
+    {
+      "clip": "0020.wav",
+      "ori_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-5#有一种悲伤/0020.wav",
+      "ref_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-3#有一种悲伤/0020.wav",
+      "ori_duration_sec": 3.6200208333333332,
+      "ref_duration_sec": 3.125,
+      "ori_peak_count": 0,
+      "ref_peak_count": 0,
+      "global_shift_sec": 0.0,
+      "global_shift_samples": 0,
+      "raw_segment_shifts": [
+        0
+      ],
+      "final_segment_shifts": [
+        0
+      ],
+      "segment_shifts": [
+        [
+          0,
+          3,
+          0.0
+        ]
+      ],
+      "waveform_samples": 173761,
+      "max_abs_waveform_error": 0.0,
+      "checks": {
+        "lufs_available_equal": true,
+        "filled_lufs_equal": true,
+        "ori_peak_seconds_equal": true,
+        "ref_peaks_equal": true,
+        "loud_segments_equal": true,
+        "global_shift_equal": true,
+        "global_shift_samples_equal": true,
+        "raw_segment_shifts_equal": true,
+        "segment_shifts_equal": true,
+        "waveform_shape_equal": true,
+        "waveform_equal": true,
+        "all_residuals_zero": true
+      }
+    },
+    {
+      "clip": "0021.wav",
+      "ori_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-5#有一种悲伤/0021.wav",
+      "ref_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-3#有一种悲伤/0021.wav",
+      "ori_duration_sec": 2.7100208333333335,
+      "ref_duration_sec": 3.94,
+      "ori_peak_count": 1,
+      "ref_peak_count": 1,
+      "global_shift_sec": 0.0,
+      "global_shift_samples": 0,
+      "raw_segment_shifts": [
+        0
+      ],
+      "final_segment_shifts": [
+        0
+      ],
+      "segment_shifts": [
+        [
+          0,
+          2,
+          0.0
+        ]
+      ],
+      "waveform_samples": 130081,
+      "max_abs_waveform_error": 0.0,
+      "checks": {
+        "lufs_available_equal": true,
+        "filled_lufs_equal": true,
+        "ori_peak_seconds_equal": true,
+        "ref_peaks_equal": true,
+        "loud_segments_equal": true,
+        "global_shift_equal": true,
+        "global_shift_samples_equal": true,
+        "raw_segment_shifts_equal": true,
+        "segment_shifts_equal": true,
+        "waveform_shape_equal": true,
+        "waveform_equal": true,
+        "all_residuals_zero": true
+      }
+    },
+    {
+      "clip": "0022.wav",
+      "ori_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-5#有一种悲伤/0022.wav",
+      "ref_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-3#有一种悲伤/0022.wav",
+      "ori_duration_sec": 4.8600208333333335,
+      "ref_duration_sec": 4.685,
+      "ori_peak_count": 1,
+      "ref_peak_count": 1,
+      "global_shift_sec": -0.9099999999999997,
+      "global_shift_samples": -43679,
+      "raw_segment_shifts": [
+        0
+      ],
+      "final_segment_shifts": [
+        0
+      ],
+      "segment_shifts": [
+        [
+          0,
+          4,
+          0.0
+        ]
+      ],
+      "waveform_samples": 233281,
+      "max_abs_waveform_error": 0.0,
+      "checks": {
+        "lufs_available_equal": true,
+        "filled_lufs_equal": true,
+        "ori_peak_seconds_equal": true,
+        "ref_peaks_equal": true,
+        "loud_segments_equal": true,
+        "global_shift_equal": true,
+        "global_shift_samples_equal": true,
+        "raw_segment_shifts_equal": true,
+        "segment_shifts_equal": true,
+        "waveform_shape_equal": true,
+        "waveform_equal": true,
+        "all_residuals_zero": true
+      }
+    },
+    {
+      "clip": "0023.wav",
+      "ori_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-5#有一种悲伤/0023.wav",
+      "ref_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-3#有一种悲伤/0023.wav",
+      "ori_duration_sec": 7.740020833333333,
+      "ref_duration_sec": 8.315,
+      "ori_peak_count": 1,
+      "ref_peak_count": 1,
+      "global_shift_sec": 0.45999999999999996,
+      "global_shift_samples": 22080,
+      "raw_segment_shifts": [
+        0
+      ],
+      "final_segment_shifts": [
+        0
+      ],
+      "segment_shifts": [
+        [
+          0,
+          7,
+          0.0
+        ]
+      ],
+      "waveform_samples": 393601,
+      "max_abs_waveform_error": 0.0,
+      "checks": {
+        "lufs_available_equal": true,
+        "filled_lufs_equal": true,
+        "ori_peak_seconds_equal": true,
+        "ref_peaks_equal": true,
+        "loud_segments_equal": true,
+        "global_shift_equal": true,
+        "global_shift_samples_equal": true,
+        "raw_segment_shifts_equal": true,
+        "segment_shifts_equal": true,
+        "waveform_shape_equal": true,
+        "waveform_equal": true,
+        "all_residuals_zero": true
+      }
+    },
+    {
+      "clip": "0024.wav",
+      "ori_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-5#有一种悲伤/0024.wav",
+      "ref_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-3#有一种悲伤/0024.wav",
+      "ori_duration_sec": 2.9050208333333334,
+      "ref_duration_sec": 4.055,
+      "ori_peak_count": 0,
+      "ref_peak_count": 0,
+      "global_shift_sec": 0.0,
+      "global_shift_samples": 0,
+      "raw_segment_shifts": [
+        0
+      ],
+      "final_segment_shifts": [
+        0
+      ],
+      "segment_shifts": [
+        [
+          0,
+          2,
+          0.0
+        ]
+      ],
+      "waveform_samples": 139441,
+      "max_abs_waveform_error": 0.0,
+      "checks": {
+        "lufs_available_equal": true,
+        "filled_lufs_equal": true,
+        "ori_peak_seconds_equal": true,
+        "ref_peaks_equal": true,
+        "loud_segments_equal": true,
+        "global_shift_equal": true,
+        "global_shift_samples_equal": true,
+        "raw_segment_shifts_equal": true,
+        "segment_shifts_equal": true,
+        "waveform_shape_equal": true,
+        "waveform_equal": true,
+        "all_residuals_zero": true
+      }
+    },
+    {
+      "clip": "0025.wav",
+      "ori_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-5#有一种悲伤/0025.wav",
+      "ref_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-3#有一种悲伤/0025.wav",
+      "ori_duration_sec": 5.585,
+      "ref_duration_sec": 3.63,
+      "ori_peak_count": 0,
+      "ref_peak_count": 1,
+      "global_shift_sec": 0.0,
+      "global_shift_samples": 0,
+      "raw_segment_shifts": [
+        0
+      ],
+      "final_segment_shifts": [
+        0
+      ],
+      "segment_shifts": [
+        [
+          0,
+          3,
+          0.0
+        ]
+      ],
+      "waveform_samples": 268080,
+      "max_abs_waveform_error": 0.0,
+      "checks": {
+        "lufs_available_equal": true,
+        "filled_lufs_equal": true,
+        "ori_peak_seconds_equal": true,
+        "ref_peaks_equal": true,
+        "loud_segments_equal": true,
+        "global_shift_equal": true,
+        "global_shift_samples_equal": true,
+        "raw_segment_shifts_equal": true,
+        "segment_shifts_equal": true,
+        "waveform_shape_equal": true,
+        "waveform_equal": true,
+        "all_residuals_zero": true
+      }
+    },
+    {
+      "clip": "0026.wav",
+      "ori_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-5#有一种悲伤/0026.wav",
+      "ref_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-3#有一种悲伤/0026.wav",
+      "ori_duration_sec": 3.4500208333333333,
+      "ref_duration_sec": 2.835,
+      "ori_peak_count": 1,
+      "ref_peak_count": 0,
+      "global_shift_sec": 0.0,
+      "global_shift_samples": 0,
+      "raw_segment_shifts": [
+        0
+      ],
+      "final_segment_shifts": [
+        0
+      ],
+      "segment_shifts": [
+        [
+          0,
+          2,
+          0.0
+        ]
+      ],
+      "waveform_samples": 165601,
+      "max_abs_waveform_error": 0.0,
+      "checks": {
+        "lufs_available_equal": true,
+        "filled_lufs_equal": true,
+        "ori_peak_seconds_equal": true,
+        "ref_peaks_equal": true,
+        "loud_segments_equal": true,
+        "global_shift_equal": true,
+        "global_shift_samples_equal": true,
+        "raw_segment_shifts_equal": true,
+        "segment_shifts_equal": true,
+        "waveform_shape_equal": true,
+        "waveform_equal": true,
+        "all_residuals_zero": true
+      }
+    },
+    {
+      "clip": "0027.wav",
+      "ori_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-5#有一种悲伤/0027.wav",
+      "ref_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-3#有一种悲伤/0027.wav",
+      "ori_duration_sec": 4.0650208333333335,
+      "ref_duration_sec": 5.01,
+      "ori_peak_count": 0,
+      "ref_peak_count": 1,
+      "global_shift_sec": 0.0,
+      "global_shift_samples": 0,
+      "raw_segment_shifts": [
+        0
+      ],
+      "final_segment_shifts": [
+        0
+      ],
+      "segment_shifts": [
+        [
+          0,
+          4,
+          0.0
+        ]
+      ],
+      "waveform_samples": 195121,
+      "max_abs_waveform_error": 0.0,
+      "checks": {
+        "lufs_available_equal": true,
+        "filled_lufs_equal": true,
+        "ori_peak_seconds_equal": true,
+        "ref_peaks_equal": true,
+        "loud_segments_equal": true,
+        "global_shift_equal": true,
+        "global_shift_samples_equal": true,
+        "raw_segment_shifts_equal": true,
+        "segment_shifts_equal": true,
+        "waveform_shape_equal": true,
+        "waveform_equal": true,
+        "all_residuals_zero": true
+      }
+    },
+    {
+      "clip": "0028.wav",
+      "ori_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-5#有一种悲伤/0028.wav",
+      "ref_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-3#有一种悲伤/0028.wav",
+      "ori_duration_sec": 3.4200208333333335,
+      "ref_duration_sec": 4.895,
+      "ori_peak_count": 1,
+      "ref_peak_count": 1,
+      "global_shift_sec": 0.5699999999999998,
+      "global_shift_samples": 27359,
+      "raw_segment_shifts": [
+        0
+      ],
+      "final_segment_shifts": [
+        0
+      ],
+      "segment_shifts": [
+        [
+          0,
+          3,
+          0.0
+        ]
+      ],
+      "waveform_samples": 191520,
+      "max_abs_waveform_error": 0.0,
+      "checks": {
+        "lufs_available_equal": true,
+        "filled_lufs_equal": true,
+        "ori_peak_seconds_equal": true,
+        "ref_peaks_equal": true,
+        "loud_segments_equal": true,
+        "global_shift_equal": true,
+        "global_shift_samples_equal": true,
+        "raw_segment_shifts_equal": true,
+        "segment_shifts_equal": true,
+        "waveform_shape_equal": true,
+        "waveform_equal": true,
+        "all_residuals_zero": true
+      }
+    },
+    {
+      "clip": "0029.wav",
+      "ori_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-5#有一种悲伤/0029.wav",
+      "ref_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-3#有一种悲伤/0029.wav",
+      "ori_duration_sec": 8.441208333333334,
+      "ref_duration_sec": 6.04,
+      "ori_peak_count": 1,
+      "ref_peak_count": 0,
+      "global_shift_sec": 0.0,
+      "global_shift_samples": 0,
+      "raw_segment_shifts": [
+        0
+      ],
+      "final_segment_shifts": [
+        0
+      ],
+      "segment_shifts": [
+        [
+          0,
+          6,
+          0.0
+        ]
+      ],
+      "waveform_samples": 405178,
+      "max_abs_waveform_error": 0.0,
+      "checks": {
+        "lufs_available_equal": true,
+        "filled_lufs_equal": true,
+        "ori_peak_seconds_equal": true,
+        "ref_peaks_equal": true,
+        "loud_segments_equal": true,
+        "global_shift_equal": true,
+        "global_shift_samples_equal": true,
+        "raw_segment_shifts_equal": true,
+        "segment_shifts_equal": true,
+        "waveform_shape_equal": true,
+        "waveform_equal": true,
+        "all_residuals_zero": true
+      }
+    }
+  ],
+  "nonzero_global_cases": 10,
+  "nonzero_segment_cases": 0,
+  "all_passed": true
+}

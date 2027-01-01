@@ -1,0 +1,66 @@
+# ACE-Step 单机多卡 LoRA 微调配置
+# 相对路径基准：root（默认项目根目录），也可直接写绝对路径
+
+# 可选：限制处理的歌曲数量（冒烟测试用），设 null 表示全量
+limit: null
+
+# 相对路径基准目录（data/... 都相对这里解析）
+root: /home/w-4090/projects/audio_edit
+
+# 数据集路径
+data:
+  structure_audio: data/audio_svc        # 结构音频（内容/结构）
+  timbre_audio:    data/audio_outtune    # 音色音频（音色）
+  target_audio:    data/audio_ori        # 目标音频（训练真值）
+  lyric:           data/lyric            # 歌词（带时间戳 .ksc）
+
+  structure_ext: .m4a
+  timbre_ext:    .m4a
+  target_ext:    .mp3
+  lyric_ext:     .ksc
+
+# 全局文本条件（无额外 caption 来源时统一用这一条）
+prompt: "a gentle Chinese pop song, warm and clear vocal"
+
+# 切片规则
+slice:
+  min_seconds: 1.0            # 短于此长度的歌词行跳过
+  skip_instrumental: true     # 跳过 [MM] 间奏行
+
+# 模型
+model:
+  checkpoint: /home/w-4090/projects/audio_edit/models/ace-step
+  variant: turbo              # turbo / base / sft
+  precision: bf16             # bf16 / fp16 / fp32
+
+# LoRA
+lora:
+  r: 8
+  alpha: 16
+  dropout: 0.1
+  target_modules: [q_proj, k_proj, v_proj, o_proj]
+
+# 训练
+training:
+  cache: /mnt/nvme0n1p1/audio_edit/cache    # 预处理缓存目录（每首歌一个 .pt，放 NVMe）
+  output: finetune_output                    # LoRA adapter 输出目录（相对 root，adapter 很小）
+  epochs: 50
+  lr: 1e-4
+  batch_size: 4               # 每个 batch 打包的切片数（长度不一会自动 pad 对齐）
+  grad_accum: 4               # 梯度累积步数
+  max_grad_norm: 1.0
+  weight_decay: 0.01
+  warmup_steps: 100
+  save_every: 10              # 每 N 个 epoch 保存一次
+  save_every_steps: 500       # 每 N 个 optimizer step 保存一次（防中断丢进度，默认 ~11 分钟一个）
+  seed: 42
+  cfg_ratio: 0.15             # CFG dropout 概率
+  max_duration: 300.0         # 预处理时单条音频最大时长（秒）
+
+  # 训练/验证集划分 + 定期验证 + 指标 CSV
+  val_split: 0.1              # 验证集占比（0~1 之间；0 表示不划分，全量训练）
+  val_seed: 1234              # 划分随机种子（固定保证可复现）
+  eval_every: 200             # 每 N 个 optimizer step 在验证集上评估一次
+  eval_limit: 40              # 每次评估最多验证多少首歌（null=全量；全量 394 首约 7~8 分钟，40 首约 40 秒）
+  log_every: 50               # 每 N 个 optimizer step 写一次 train loss 到 CSV
+  metrics_file: metrics.csv   # 指标 CSV 文件名（相对 output 目录，列 step,train_loss,val_loss）

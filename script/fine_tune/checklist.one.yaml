@@ -1,0 +1,29 @@
+# fine_tune 单句处理·完整 1 首（含拼接）
+#
+# 选最长的 207473（target 307.6s，整曲采样 OOM 的最难用例），
+# 全部句子逐句生成 + --stitch 拼回整曲。
+# 用法：
+#   python test_sentence.py --checklist checklist.one.yaml --with-model --stitch --seed 42
+
+root: /home/w-4090/projects/audio_edit
+
+model:
+  checkpoint: /home/w-4090/projects/audio_edit/models/ace-step
+  variant: turbo
+  precision: bf16
+  adapter: /home/w-4090/projects/audio_edit/finetune_output/step_49000/adapter
+
+prompt: "a gentle Chinese pop song, warm and clear vocal"
+
+slice:
+  max_duration: 300.0
+  min_seconds: 1.0
+  skip_instrumental: true
+
+items:
+  - name: "207473"
+    structure_audio: data/audio_svc/207473/445425.m4a
+    timbre_audio:    data/audio_outtune/207473.m4a
+    target_audio:    data/audio_ori/207473.mp3
+    lyric:           data/lyric/207473.ksc
+    output:          test_output/sentence_full/207473.wav

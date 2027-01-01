@@ -1,0 +1,43 @@
+# pitch_dit — batch1（vocals_3 桶 17..28 共 5524 首, clean 5399）正式训练配置
+# 由 pilot 配置复制: 数据切 batch1, 其余超参不动。从头训（不 resume pilot5 ckpt）。
+
+model:
+  turbo_dir: /data/nfs/xiaoyu/audio_edit/pitch_dit/models/turbo
+  vae_dir: /data/nfs/xiaoyu/audio_edit/models/ace-step/vae
+  d_model: 2048
+  n_layers: 24
+  patch_size: 2
+  latent_dim: 64
+  ctx_ch: 128
+  enc_dim: 2048
+  f0_hz: 100
+  latent_hz: 25
+
+train:
+  out_dir: ./runs/pitchdit_b2
+  steps: 90000
+  scope: cond
+  batch_gpu: 6          # B6 实测 ~21G/卡（B2 13G, B4 14.8G），7 卡避 0 号
+  grad_accum: 1         # 有效 batch = 6×1×7 = 42；accum=1 免梯度累积开销
+  num_workers: 8        # dataloader 提速（NFS 随机读是当前瓶颈之一）
+  prefetch_factor: 4
+  lr: 2e-5
+  wd: 0.01
+  warmup: 500
+  ema: 0.999
+  win_latent: 600
+  p_flat_drop: 0.10
+  p_f0_null: 0.05
+  noise_aug: 0.0
+  use_ema_in_val: true
+  val_every: 500
+  save_every: 1000
+  log_every: 20
+  torch_dtype: float32
+  amp: false
+
+data:
+  root: /data/nfs/xiaoyu/audio_edit/pitch_dit_data/batch1
+  ids_file: /data/nfs/xiaoyu/audio_edit/pitch_dit_data/batch1_ids_clean.txt
+  val_fraction: 0.04    # ~216 验 / 5183 训
+  sr: 48000

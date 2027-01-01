@@ -1,0 +1,137 @@
+{
+  "data": {
+    "ori_dir": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-5#有一种悲伤",
+    "ref_dir": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-3#有一种悲伤",
+    "clips": [
+      "0000.wav",
+      "0001.wav",
+      "0002.wav"
+    ]
+  },
+  "device": "cuda:2",
+  "checkpoints": {
+    "whisper": "/home/w-4090/projects/audio_edit/weight_init/initial_whisper_dtw_aligner.pt",
+    "hubert": "/home/w-4090/projects/audio_edit/weight_init/initial_hubert_dtw_aligner.pt"
+  },
+  "cases": [
+    {
+      "clip": "0000.wav",
+      "ori_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-5#有一种悲伤/0000.wav",
+      "ref_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-3#有一种悲伤/0000.wav",
+      "ori_duration_sec": 2.345,
+      "ref_duration_sec": 2.57,
+      "whisper": {
+        "feature_frames": 117,
+        "ref_f0_frames": 258,
+        "checks": {
+          "mapping_equal": true,
+          "avg_cost_equal": true,
+          "segment_costs_equal": true,
+          "cost_matrix_equal": true,
+          "upsampled_mapping_equal": true,
+          "replaced_f0_equal": true
+        },
+        "reference_avg_cost": 0.3060522649023268,
+        "model_avg_cost": 0.3060522644608109,
+        "max_cost_matrix_abs_error": 4.76837158203125e-07,
+        "changed_f0_frames": 204
+      },
+      "hubert": {
+        "feature_frames": 117,
+        "ref_f0_frames": 258,
+        "checks": {
+          "mapping_equal": true,
+          "avg_cost_equal": true,
+          "segment_costs_equal": true,
+          "cost_matrix_equal": true,
+          "upsampled_mapping_equal": true,
+          "replaced_f0_equal": true
+        },
+        "reference_avg_cost": 0.2705781959435519,
+        "model_avg_cost": 0.27057816657949896,
+        "max_cost_matrix_abs_error": 2.980232238769531e-07,
+        "changed_f0_frames": 218
+      }
+    },
+    {
+      "clip": "0001.wav",
+      "ori_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-5#有一种悲伤/0001.wav",
+      "ref_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-3#有一种悲伤/0001.wav",
+      "ori_duration_sec": 4.1650625,
+      "ref_duration_sec": 4.925,
+      "whisper": {
+        "feature_frames": 208,
+        "ref_f0_frames": 494,
+        "checks": {
+          "mapping_equal": true,
+          "avg_cost_equal": true,
+          "segment_costs_equal": true,
+          "cost_matrix_equal": true,
+          "upsampled_mapping_equal": true,
+          "replaced_f0_equal": true
+        },
+        "reference_avg_cost": 0.2922123984160672,
+        "model_avg_cost": 0.29221241421488875,
+        "max_cost_matrix_abs_error": 5.960464477539062e-07,
+        "changed_f0_frames": 400
+      },
+      "hubert": {
+        "feature_frames": 208,
+        "ref_f0_frames": 494,
+        "checks": {
+          "mapping_equal": true,
+          "avg_cost_equal": true,
+          "segment_costs_equal": true,
+          "cost_matrix_equal": true,
+          "upsampled_mapping_equal": true,
+          "replaced_f0_equal": true
+        },
+        "reference_avg_cost": 0.28630906177891624,
+        "model_avg_cost": 0.2863090404915431,
+        "max_cost_matrix_abs_error": 3.5762786865234375e-07,
+        "changed_f0_frames": 404
+      }
+    },
+    {
+      "clip": "0002.wav",
+      "ori_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-5#有一种悲伤/0002.wav",
+      "ref_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-3#有一种悲伤/0002.wav",
+      "ori_duration_sec": 3.75,
+      "ref_duration_sec": 2.3800625,
+      "whisper": {
+        "feature_frames": 119,
+        "ref_f0_frames": 240,
+        "checks": {
+          "mapping_equal": true,
+          "avg_cost_equal": true,
+          "segment_costs_equal": true,
+          "cost_matrix_equal": true,
+          "upsampled_mapping_equal": true,
+          "replaced_f0_equal": true
+        },
+        "reference_avg_cost": 0.6465243990674163,
+        "model_avg_cost": 0.6465243941003626,
+        "max_cost_matrix_abs_error": 5.960464477539062e-07,
+        "changed_f0_frames": 226
+      },
+      "hubert": {
+        "feature_frames": 119,
+        "ref_f0_frames": 240,
+        "checks": {
+          "mapping_equal": true,
+          "avg_cost_equal": true,
+          "segment_costs_equal": true,
+          "cost_matrix_equal": true,
+          "upsampled_mapping_equal": true,
+          "replaced_f0_equal": true
+        },
+        "reference_avg_cost": 0.5279288673546256,
+        "model_avg_cost": 0.527928856087894,
+        "max_cost_matrix_abs_error": 2.980232238769531e-07,
+        "changed_f0_frames": 230
+      }
+    }
+  ],
+  "comparisons": 6,
+  "all_passed": true
+}

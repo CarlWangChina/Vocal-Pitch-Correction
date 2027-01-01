@@ -1,0 +1,45 @@
+# pitch_dit — batch12（batch1+batch2 合并 10598 首）正式训练配置
+# 从头训（不 resume batch1 的 b2 ckpt）；t_sampler=wide 修推理采样外推问题。
+
+model:
+  turbo_dir: /data/nfs/xiaoyu/audio_edit/pitch_dit/models/turbo
+  vae_dir: /data/nfs/xiaoyu/audio_edit/models/ace-step/vae
+  d_model: 2048
+  n_layers: 24
+  patch_size: 2
+  latent_dim: 64
+  ctx_ch: 128
+  enc_dim: 2048
+  f0_hz: 100
+  latent_hz: 25
+
+train:
+  out_dir: ./runs/pitchdit_b12
+  steps: 90000
+  scope: cond
+  batch_gpu: 6          # B6 实测 17.6G/卡，7 卡避 0 号
+  grad_accum: 1         # 有效 batch = 6×1×7 = 42
+  num_workers: 8
+  prefetch_factor: 4
+  lr: 2e-5
+  wd: 0.01
+  warmup: 500
+  ema: 0.999
+  win_latent: 600
+  p_flat_drop: 0.10
+  p_f0_null: 0.05
+  noise_aug: 0.0
+  use_ema_in_val: true
+  val_every: 500
+  save_every: 500
+  log_every: 20
+  torch_dtype: float32
+  amp: false
+  t_sampler: wide       # 关键改动：t 均匀混合 30%，覆盖 t>0.9
+  t_uniform_frac: 0.3
+
+data:
+  root: /data/nfs/xiaoyu/audio_edit/pitch_dit_data/batch12
+  ids_file: /data/nfs/xiaoyu/audio_edit/pitch_dit_data/batch12_ids_clean.txt
+  val_fraction: 0.04    # ~424 验 / 10174 训
+  sr: 48000

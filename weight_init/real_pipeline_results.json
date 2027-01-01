@@ -1,0 +1,164 @@
+{
+  "clips": [
+    "0000.wav",
+    "0001.wav",
+    "0002.wav"
+  ],
+  "sample_rate": 48000,
+  "device": "cuda:2",
+  "checkpoints": {
+    "whisper": "/home/w-4090/projects/audio_edit/weight_init/initial_alignment_pipeline_whisper.pt",
+    "hubert": "/home/w-4090/projects/audio_edit/weight_init/initial_alignment_pipeline_hubert.pt"
+  },
+  "cases": [
+    {
+      "clip": "0000.wav",
+      "whisper": {
+        "checks": {
+          "keypoint_waveform_equal": true,
+          "keypoint_global_shift_equal": true,
+          "keypoint_segment_shifts_equal": true,
+          "aligned_features_equal": true,
+          "reference_features_equal": true,
+          "aligned_f0_equal": true,
+          "reference_f0_equal": true,
+          "dtw_mapping_equal": true,
+          "upsampled_mapping_equal": true,
+          "avg_cost_equal": true,
+          "segment_costs_equal": true,
+          "cost_matrix_equal": true,
+          "replaced_f0_equal": true
+        },
+        "max_aligned_feature_abs_error": 0.0,
+        "max_cost_matrix_abs_error": 4.76837158203125e-07,
+        "global_shift_sec": 0.0,
+        "feature_frames": 117,
+        "avg_cost": 0.3062899258401659,
+        "changed_f0_frames": 204
+      },
+      "hubert": {
+        "checks": {
+          "keypoint_waveform_equal": true,
+          "keypoint_global_shift_equal": true,
+          "keypoint_segment_shifts_equal": true,
+          "aligned_features_equal": true,
+          "reference_features_equal": true,
+          "aligned_f0_equal": true,
+          "reference_f0_equal": true,
+          "dtw_mapping_equal": true,
+          "upsampled_mapping_equal": true,
+          "avg_cost_equal": true,
+          "segment_costs_equal": true,
+          "cost_matrix_equal": true,
+          "replaced_f0_equal": true
+        },
+        "max_aligned_feature_abs_error": 0.0,
+        "max_cost_matrix_abs_error": 2.980232238769531e-07,
+        "global_shift_sec": 0.0,
+        "feature_frames": 117,
+        "avg_cost": 0.2704314633327372,
+        "changed_f0_frames": 218
+      }
+    },
+    {
+      "clip": "0001.wav",
+      "whisper": {
+        "checks": {
+          "keypoint_waveform_equal": true,
+          "keypoint_global_shift_equal": true,
+          "keypoint_segment_shifts_equal": true,
+          "aligned_features_equal": true,
+          "reference_features_equal": true,
+          "aligned_f0_equal": true,
+          "reference_f0_equal": true,
+          "dtw_mapping_equal": true,
+          "upsampled_mapping_equal": true,
+          "avg_cost_equal": true,
+          "segment_costs_equal": true,
+          "cost_matrix_equal": true,
+          "replaced_f0_equal": true
+        },
+        "max_aligned_feature_abs_error": 0.0,
+        "max_cost_matrix_abs_error": 5.364418029785156e-07,
+        "global_shift_sec": -0.2599999999999998,
+        "feature_frames": 208,
+        "avg_cost": 0.35534773505371037,
+        "changed_f0_frames": 412
+      },
+      "hubert": {
+        "checks": {
+          "keypoint_waveform_equal": true,
+          "keypoint_global_shift_equal": true,
+          "keypoint_segment_shifts_equal": true,
+          "aligned_features_equal": true,
+          "reference_features_equal": true,
+          "aligned_f0_equal": true,
+          "reference_f0_equal": true,
+          "dtw_mapping_equal": true,
+          "upsampled_mapping_equal": true,
+          "avg_cost_equal": true,
+          "segment_costs_equal": true,
+          "cost_matrix_equal": true,
+          "replaced_f0_equal": true
+        },
+        "max_aligned_feature_abs_error": 0.0,
+        "max_cost_matrix_abs_error": 3.5762786865234375e-07,
+        "global_shift_sec": -0.2599999999999998,
+        "feature_frames": 208,
+        "avg_cost": 0.35127820029403223,
+        "changed_f0_frames": 412
+      }
+    },
+    {
+      "clip": "0002.wav",
+      "whisper": {
+        "checks": {
+          "keypoint_waveform_equal": true,
+          "keypoint_global_shift_equal": true,
+          "keypoint_segment_shifts_equal": true,
+          "aligned_features_equal": true,
+          "reference_features_equal": true,
+          "aligned_f0_equal": true,
+          "reference_f0_equal": true,
+          "dtw_mapping_equal": true,
+          "upsampled_mapping_equal": true,
+          "avg_cost_equal": true,
+          "segment_costs_equal": true,
+          "cost_matrix_equal": true,
+          "replaced_f0_equal": true
+        },
+        "max_aligned_feature_abs_error": 0.0,
+        "max_cost_matrix_abs_error": 4.172325134277344e-07,
+        "global_shift_sec": 0.0,
+        "feature_frames": 119,
+        "avg_cost": 0.6359344198153569,
+        "changed_f0_frames": 220
+      },
+      "hubert": {
+        "checks": {
+          "keypoint_waveform_equal": true,
+          "keypoint_global_shift_equal": true,
+          "keypoint_segment_shifts_equal": true,
+          "aligned_features_equal": true,
+          "reference_features_equal": true,
+          "aligned_f0_equal": true,
+          "reference_f0_equal": true,
+          "dtw_mapping_equal": true,
+          "upsampled_mapping_equal": true,
+          "avg_cost_equal": true,
+          "segment_costs_equal": true,
+          "cost_matrix_equal": true,
+          "replaced_f0_equal": true
+        },
+        "max_aligned_feature_abs_error": 0.0,
+        "max_cost_matrix_abs_error": 2.980232238769531e-07,
+        "global_shift_sec": 0.0,
+        "feature_frames": 119,
+        "avg_cost": 0.5279410612292406,
+        "changed_f0_frames": 230
+      }
+    }
+  ],
+  "comparisons": 6,
+  "all_passed": true
+}

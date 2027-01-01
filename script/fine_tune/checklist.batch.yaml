@@ -1,0 +1,96 @@
+# fine_tune 微调测试检查单（批量）
+#
+# 12 个真实 content_id，四路文件（ori/outtune/lyric/svc）齐全，
+# 加载 step_49000 的 LoRA adapter 做完整音频生成。
+# 用法：
+#   python test.py --checklist checklist.batch.yaml --with-model --seed 42
+#   （冒烟：加 --duration 30 先生成 30s 短片段验证管线）
+
+root: /home/w-4090/projects/audio_edit
+
+model:
+  checkpoint: /home/w-4090/projects/audio_edit/models/ace-step
+  variant: turbo
+  precision: bf16
+  adapter: /home/w-4090/projects/audio_edit/finetune_output/step_49000/adapter
+
+prompt: "a gentle Chinese pop song, warm and clear vocal"
+
+slice:
+  max_duration: 300.0
+  min_seconds: 1.0
+  skip_instrumental: true
+
+items:
+  - name: "200070"
+    structure_audio: data/audio_svc/200070/448175.m4a
+    timbre_audio:    data/audio_outtune/200070.m4a
+    target_audio:    data/audio_ori/200070.mp3
+    lyric:           data/lyric/200070.ksc
+    output:          test_output/batch/200070.wav
+  - name: "202501"
+    structure_audio: data/audio_svc/202501/444184.m4a
+    timbre_audio:    data/audio_outtune/202501.m4a
+    target_audio:    data/audio_ori/202501.mp3
+    lyric:           data/lyric/202501.ksc
+    output:          test_output/batch/202501.wav
+  - name: "203845"
+    structure_audio: data/audio_svc/203845/454953.m4a
+    timbre_audio:    data/audio_outtune/203845.m4a
+    target_audio:    data/audio_ori/203845.mp3
+    lyric:           data/lyric/203845.ksc
+    output:          test_output/batch/203845.wav
+  - name: "206484"
+    structure_audio: data/audio_svc/206484/446551.m4a
+    timbre_audio:    data/audio_outtune/206484.m4a
+    target_audio:    data/audio_ori/206484.mp3
+    lyric:           data/lyric/206484.ksc
+    output:          test_output/batch/206484.wav
+  - name: "207473"
+    structure_audio: data/audio_svc/207473/445425.m4a
+    timbre_audio:    data/audio_outtune/207473.m4a
+    target_audio:    data/audio_ori/207473.mp3
+    lyric:           data/lyric/207473.ksc
+    output:          test_output/batch/207473.wav
+  - name: "213355"
+    structure_audio: data/audio_svc/213355/429903.m4a
+    timbre_audio:    data/audio_outtune/213355.m4a
+    target_audio:    data/audio_ori/213355.mp3
+    lyric:           data/lyric/213355.ksc
+    output:          test_output/batch/213355.wav
+  - name: "220334"
+    structure_audio: data/audio_svc/220334/443739.m4a
+    timbre_audio:    data/audio_outtune/220334.m4a
+    target_audio:    data/audio_ori/220334.mp3
+    lyric:           data/lyric/220334.ksc
+    output:          test_output/batch/220334.wav
+  - name: "222504"
+    structure_audio: data/audio_svc/222504/443493.m4a
+    timbre_audio:    data/audio_outtune/222504.m4a
+    target_audio:    data/audio_ori/222504.mp3
+    lyric:           data/lyric/222504.ksc
+    output:          test_output/batch/222504.wav
+  - name: "225988"
+    structure_audio: data/audio_svc/225988/446432.m4a
+    timbre_audio:    data/audio_outtune/225988.m4a
+    target_audio:    data/audio_ori/225988.mp3
+    lyric:           data/lyric/225988.ksc
+    output:          test_output/batch/225988.wav
+  - name: "229044"
+    structure_audio: data/audio_svc/229044/446009.m4a
+    timbre_audio:    data/audio_outtune/229044.m4a
+    target_audio:    data/audio_ori/229044.mp3
+    lyric:           data/lyric/229044.ksc
+    output:          test_output/batch/229044.wav
+  - name: "232637"
+    structure_audio: data/audio_svc/232637/450934.m4a
+    timbre_audio:    data/audio_outtune/232637.m4a
+    target_audio:    data/audio_ori/232637.mp3
+    lyric:           data/lyric/232637.ksc
+    output:          test_output/batch/232637.wav
+  - name: "257813"
+    structure_audio: data/audio_svc/257813/457256.m4a
+    timbre_audio:    data/audio_outtune/257813.m4a
+    target_audio:    data/audio_ori/257813.mp3
+    lyric:           data/lyric/257813.ksc
+    output:          test_output/batch/257813.wav

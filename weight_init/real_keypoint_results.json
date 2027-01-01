@@ -1,0 +1,137 @@
+{
+  "data": {
+    "ori_dir": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-5#有一种悲伤",
+    "ref_dir": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-3#有一种悲伤",
+    "clips": [
+      "0000.wav",
+      "0001.wav",
+      "0002.wav"
+    ]
+  },
+  "device": "cuda:2",
+  "sample_rate": 48000,
+  "checkpoint": "/home/w-4090/projects/audio_edit/weight_init/initial_keypoint_aligner.pt",
+  "cases": [
+    {
+      "clip": "0000.wav",
+      "ori_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-5#有一种悲伤/0000.wav",
+      "ref_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-3#有一种悲伤/0000.wav",
+      "ori_duration_sec": 2.345,
+      "ref_duration_sec": 2.57,
+      "ori_peak_count": 0,
+      "ref_peak_count": 1,
+      "global_shift_sec": 0.0,
+      "global_shift_samples": 0,
+      "raw_segment_shifts": [
+        0
+      ],
+      "final_segment_shifts": [
+        0
+      ],
+      "segment_shifts": [
+        [
+          0,
+          2,
+          0.0
+        ]
+      ],
+      "waveform_samples": 112560,
+      "max_abs_waveform_error": 0.0,
+      "checks": {
+        "lufs_available_equal": true,
+        "filled_lufs_equal": true,
+        "ori_peak_seconds_equal": true,
+        "ref_peaks_equal": true,
+        "loud_segments_equal": true,
+        "global_shift_equal": true,
+        "global_shift_samples_equal": true,
+        "raw_segment_shifts_equal": true,
+        "segment_shifts_equal": true,
+        "waveform_shape_equal": true,
+        "waveform_equal": true,
+        "all_residuals_zero": true
+      }
+    },
+    {
+      "clip": "0001.wav",
+      "ori_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-5#有一种悲伤/0001.wav",
+      "ref_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-3#有一种悲伤/0001.wav",
+      "ori_duration_sec": 4.165020833333333,
+      "ref_duration_sec": 4.925,
+      "ori_peak_count": 1,
+      "ref_peak_count": 1,
+      "global_shift_sec": 0.3700000000000001,
+      "global_shift_samples": 17760,
+      "raw_segment_shifts": [
+        0
+      ],
+      "final_segment_shifts": [
+        0
+      ],
+      "segment_shifts": [
+        [
+          0,
+          4,
+          0.0
+        ]
+      ],
+      "waveform_samples": 217681,
+      "max_abs_waveform_error": 0.0,
+      "checks": {
+        "lufs_available_equal": true,
+        "filled_lufs_equal": true,
+        "ori_peak_seconds_equal": true,
+        "ref_peaks_equal": true,
+        "loud_segments_equal": true,
+        "global_shift_equal": true,
+        "global_shift_samples_equal": true,
+        "raw_segment_shifts_equal": true,
+        "segment_shifts_equal": true,
+        "waveform_shape_equal": true,
+        "waveform_equal": true,
+        "all_residuals_zero": true
+      }
+    },
+    {
+      "clip": "0002.wav",
+      "ori_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-5#有一种悲伤/0002.wav",
+      "ref_audio": "/home/w-4090/projects/audio_edit/data/audio_ori_ext/m4singer/Alto-3#有一种悲伤/0002.wav",
+      "ori_duration_sec": 3.750020833333333,
+      "ref_duration_sec": 2.3800208333333335,
+      "ori_peak_count": 0,
+      "ref_peak_count": 0,
+      "global_shift_sec": 0.0,
+      "global_shift_samples": 0,
+      "raw_segment_shifts": [
+        0
+      ],
+      "final_segment_shifts": [
+        0
+      ],
+      "segment_shifts": [
+        [
+          0,
+          2,
+          0.0
+        ]
+      ],
+      "waveform_samples": 180001,
+      "max_abs_waveform_error": 0.0,
+      "checks": {
+        "lufs_available_equal": true,
+        "filled_lufs_equal": true,
+        "ori_peak_seconds_equal": true,
+        "ref_peaks_equal": true,
+        "loud_segments_equal": true,
+        "global_shift_equal": true,
+        "global_shift_samples_equal": true,
+        "raw_segment_shifts_equal": true,
+        "segment_shifts_equal": true,
+        "waveform_shape_equal": true,
+        "waveform_equal": true,
+        "all_residuals_zero": true
+      }
+    }
+  ],
+  "all_passed": true
+}

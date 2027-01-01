@@ -1,0 +1,53 @@
+# Independent pitch-correction experiment; no production checkpoint is modified.
+root: /data/code/PythonProjects/pitchfix
+ckpt_dir: /data/code/PythonProjects/pitchfix/weight_init/runs/pitchfix_kp_dtw_20261105
+
+model:
+  d_model: 768
+  n_head: 12
+  n_enc_layers: 8
+  n_dec_layers: 8
+  d_ff: 3072
+  dropout: 0.1
+  ppg_dim: 1280
+  vec_dim: 256
+  mel_dim: 100
+  latent_dim: 64
+  num_quantizers: 16
+  codebook_size: 2048
+  f0_bins: 257
+  rvq_codebook_path: /data/code/PythonProjects/pitchfix/audio_align_ace_rvq/rvq_codebook.npy
+  rope_base: 10000.0
+  max_seq_len: 8192
+
+data:
+  id_list: /data/code/PythonProjects/pitchfix/weight_init/pitchfix_data/ids.txt
+  cache_dir: /data/code/PythonProjects/pitchfix/weight_init/pitchfix_data/cache
+  alignment_dir: /data/code/PythonProjects/pitchfix/weight_init/pitchfix_data/alignment
+  alignment_checkpoint: /data/code/PythonProjects/pitchfix/weight_init/initial_alignment_pipeline_whisper.pt
+  chunk_s: 8
+  sample_rate: 48000
+  model_rate: 25.0
+  num_workers: 4
+  prefetch_factor: 2
+  pin_memory: true
+  val_fraction: 0.02
+
+train:
+  batch_size: 8
+  epochs: 200
+  lr: 5.0e-5
+  warmup_steps: 200
+  min_lr: 1.0e-6
+  weight_decay: 0.01
+  grad_clip: 1.0
+  log_every: 10
+  save_every: 250
+  eval_every: 250
+  max_val_batches: 8
+  seed: 20261105
+  f0_loss_weight: 1.0
+  rvq_soft_l2_weight: 0.5
+  rvq_head_weights: [1.0, 0.9, 0.81, 0.729, 0.2, 0.17, 0.15, 0.13,
+                     0.11, 0.09, 0.08, 0.07, 0.005, 0.005, 0.005, 0.005]
+  warm_start_ckpt: /data/code/PythonProjects/pitchfix/models/audio_align_ace_rvq/ab_B2_1101_0957/latest.pt

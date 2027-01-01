@@ -1,0 +1,32 @@
+{
+  "seed": 20261104,
+  "environment": {
+    "python_torch": "2.5.1+cu124",
+    "numpy": "2.2.6",
+    "librosa": "0.11.0",
+    "cuda_available": true
+  },
+  "checkpoint": "/home/w-4090/projects/audio_edit/weight_init/initial_dtw_aligner.pt",
+  "hard_dtw": {
+    "checks": {
+      "mapping_equal": true,
+      "avg_cost_equal": true,
+      "segment_costs_equal": true,
+      "cost_matrix_equal": true,
+      "upsampled_mapping_equal": true
+    },
+    "reference_avg_cost": 0.9402863586821207,
+    "model_avg_cost": 0.9402863543208052,
+    "max_cost_matrix_abs_error": 1.1920928955078125e-07
+  },
+  "soft_dtw": {
+    "checks": {
+      "finite_loss": true,
+      "finite_gradient": true,
+      "nonzero_gradient": true
+    },
+    "loss": 9.793642044067383,
+    "projection_gradient_norm": 3.0692036151885986
+  },
+  "all_passed": true
+}

@@ -1,0 +1,993 @@
+{
+  "checklist": "/home/w-4090/projects/audio_edit/script/fine_tune/checklist.batch.yaml",
+  "total": 12,
+  "passed": 5,
+  "failed": 7,
+  "results": [
+    {
+      "name": "200070",
+      "status": "ok",
+      "errors": [],
+      "audios": {
+        "structure_audio": {
+          "path": "/home/w-4090/projects/audio_edit/data/audio_svc/200070/448175.m4a"
+        },
+        "timbre_audio": {
+          "path": "/home/w-4090/projects/audio_edit/data/audio_outtune/200070.m4a"
+        },
+        "target_audio": {
+          "path": "/home/w-4090/projects/audio_edit/data/audio_ori/200070.mp3"
+        }
+      },
+      "lyric": {
+        "path": "/home/w-4090/projects/audio_edit/data/lyric/200070.ksc",
+        "raw_segments": 21,
+        "valid_segments": 20,
+        "segments": [
+          {
+            "start": 14.49,
+            "end": 17.08,
+            "lyric": "刚擒住了几个妖"
+          },
+          {
+            "start": 17.08,
+            "end": 19.43,
+            "lyric": "又降住了几个魔"
+          },
+          {
+            "start": 19.76,
+            "end": 22.76,
+            "lyric": "魑魅魍魉怎么它就这么多"
+          },
+          {
+            "start": 23.05,
+            "end": 25.11,
+            "lyric": "嘿嘿吃俺老孙一棒"
+          },
+          {
+            "start": 25.64,
+            "end": 29.21,
+            "lyric": "杀你个魂也丢来魄也落"
+          },
+          {
+            "start": 29.68,
+            "end": 30.86,
+            "lyric": "神也发抖"
+          },
+          {
+            "start": 31.12,
+            "end": 32.33,
+            "lyric": "鬼也哆嗦"
+          },
+          {
+            "start": 32.82,
+            "end": 39.79,
+            "lyric": "打得那狼虫虎豹无处躲"
+          },
+          {
+            "start": 50.92,
+            "end": 53.17,
+            "lyric": "刚翻过了几座山"
+          },
+          {
+            "start": 53.98,
+            "end": 56.08,
+            "lyric": "又越过了几条河"
+          }
+        ]
+      },
+      "generate": {
+        "latent_frames": 2423,
+        "audio_duration": 96.92,
+        "lyric_chars": 166,
+        "time_costs": {
+          "encoder_time_cost": 0.1087198257446289,
+          "diffusion_time_cost": 0.45569944381713867,
+          "diffusion_per_step_time_cost": 0.056962430477142334,
+          "total_time_cost": 0.5644192695617676
+        },
+        "seed": 42,
+        "steps": null,
+        "shift": 3.0,
+        "elapsed": 2.6
+      },
+      "audio": {
+        "path": "/home/w-4090/projects/audio_edit/test_output/batch/200070.wav",
+        "duration": 96.92
+      }
+    },
+    {
+      "name": "202501",
+      "status": "fail",
+      "errors": [
+        "生成异常: OutOfMemoryError('CUDA out of memory. Tried to allocate 3.28 GiB. GPU 0 has a total capacity of 23.64 GiB of which 1.02 GiB is free. Including non-PyTorch memory, this process has 22.61 GiB memory in use. Of the allocated memory 17.70 GiB is allocated by PyTorch, and 4.45 GiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://pytorch.org/docs/stable/notes/cuda.html#environment-variables)')"
+      ],
+      "audios": {
+        "structure_audio": {
+          "path": "/home/w-4090/projects/audio_edit/data/audio_svc/202501/444184.m4a"
+        },
+        "timbre_audio": {
+          "path": "/home/w-4090/projects/audio_edit/data/audio_outtune/202501.m4a"
+        },
+        "target_audio": {
+          "path": "/home/w-4090/projects/audio_edit/data/audio_ori/202501.mp3"
+        }
+      },
+      "lyric": {
+        "path": "/home/w-4090/projects/audio_edit/data/lyric/202501.ksc",
+        "raw_segments": 93,
+        "valid_segments": 84,
+        "segments": [
+          {
+            "start": 14.08,
+            "end": 18.09,
+            "lyric": "我越无所适从"
+          },
+          {
+            "start": 20.11,
+            "end": 24.61,
+            "lyric": "越会事与愿违"
+          },
+          {
+            "start": 26.1,
+            "end": 30.77,
+            "lyric": "在交错的时空"
+          },
+          {
+            "start": 32.06,
+            "end": 36.55,
+            "lyric": "灵魂加速下坠"
+          },
+          {
+            "start": 37.31,
+            "end": 42.26,
+            "lyric": "Here we are here we are here we are"
+          },
+          {
+            "start": 43.32,
+            "end": 48.07,
+            "lyric": "Here we are here we are here we are"
+          },
+          {
+            "start": 49.32,
+            "end": 54.16,
+            "lyric": "Here we are here we are here we are"
+          },
+          {
+            "start": 55.43,
+            "end": 58.9,
+            "lyric": "梦却了无影踪"
+          },
+          {
+            "start": 60.79,
+            "end": 61.98,
+            "lyric": "梦变换 时空现实里"
+          },
+          {
+            "start": 62.06,
+            "end": 63.5,
+            "lyric": "忽明忽暗 难以触碰"
+          }
+        ]
+      }
+    },
+    {
+      "name": "203845",
+      "status": "fail",
+      "errors": [
+        "生成异常: OutOfMemoryError('CUDA out of memory. Tried to allocate 2.74 GiB. GPU 0 has a total capacity of 23.64 GiB of which 1.19 GiB is free. Including non-PyTorch memory, this process has 22.44 GiB memory in use. Of the allocated memory 15.82 GiB is allocated by PyTorch, and 6.16 GiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://pytorch.org/docs/stable/notes/cuda.html#environment-variables)')"
+      ],
+      "audios": {
+        "structure_audio": {
+          "path": "/home/w-4090/projects/audio_edit/data/audio_svc/203845/454953.m4a"
+        },
+        "timbre_audio": {
+          "path": "/home/w-4090/projects/audio_edit/data/audio_outtune/203845.m4a"
+        },
+        "target_audio": {
+          "path": "/home/w-4090/projects/audio_edit/data/audio_ori/203845.mp3"
+        }
+      },
+      "lyric": {
+        "path": "/home/w-4090/projects/audio_edit/data/lyric/203845.ksc",
+        "raw_segments": 43,
+        "valid_segments": 40,
+        "segments": [
+          {
+            "start": 30.81,
+            "end": 31.84,
+            "lyric": "我和你啊"
+          },
+          {
+            "start": 32.44,
+            "end": 35.28,
+            "lyric": "存在一种危险关系"
+          },
+          {
+            "start": 37.24,
+            "end": 38.87,
+            "lyric": "彼此挟持"
+          },
+          {
+            "start": 38.87,
+            "end": 41.75,
+            "lyric": "这另一部份的自己"
+          },
+          {
+            "start": 42.96,
+            "end": 48.21,
+            "lyric": "本以为这完整了 爱的定义"
+          },
+          {
+            "start": 49.65,
+            "end": 53.61,
+            "lyric": "那就乖乖的 守护着你"
+          },
+          {
+            "start": 56.71,
+            "end": 57.78,
+            "lyric": "相爱变成"
+          },
+          {
+            "start": 58.36,
+            "end": 61.2,
+            "lyric": "猜忌怀疑的烂游戏"
+          },
+          {
+            "start": 64.8,
+            "end": 67.62,
+            "lyric": "憋着呼吸越靠越近"
+          },
+          {
+            "start": 68.9,
+            "end": 70.87,
+            "lyric": "但你的温柔"
+          }
+        ]
+      }
+    },
+    {
+      "name": "206484",
+      "status": "fail",
+      "errors": [
+        "生成异常: OutOfMemoryError('CUDA out of memory. Tried to allocate 3.04 GiB. GPU 0 has a total capacity of 23.64 GiB of which 1.19 GiB is free. Including non-PyTorch memory, this process has 22.44 GiB memory in use. Of the allocated memory 16.88 GiB is allocated by PyTorch, and 5.10 GiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://pytorch.org/docs/stable/notes/cuda.html#environment-variables)')"
+      ],
+      "audios": {
+        "structure_audio": {
+          "path": "/home/w-4090/projects/audio_edit/data/audio_svc/206484/446551.m4a"
+        },
+        "timbre_audio": {
+          "path": "/home/w-4090/projects/audio_edit/data/audio_outtune/206484.m4a"
+        },
+        "target_audio": {
+          "path": "/home/w-4090/projects/audio_edit/data/audio_ori/206484.mp3"
+        }
+      },
+      "lyric": {
+        "path": "/home/w-4090/projects/audio_edit/data/lyric/206484.ksc",
+        "raw_segments": 45,
+        "valid_segments": 44,
+        "segments": [
+          {
+            "start": 33.28,
+            "end": 36.06,
+            "lyric": "谁把化蝶写成碑"
+          },
+          {
+            "start": 37.06,
+            "end": 40.04,
+            "lyric": "谁在千年等一回"
+          },
+          {
+            "start": 41.32,
+            "end": 43.98,
+            "lyric": "红尘总有梦"
+          },
+          {
+            "start": 45.04,
+            "end": 47.68,
+            "lyric": "何必问是与非"
+          },
+          {
+            "start": 48.8,
+            "end": 51.37,
+            "lyric": "历尽了沧桑"
+          },
+          {
+            "start": 52.56,
+            "end": 55.25,
+            "lyric": "更懂得无悔"
+          },
+          {
+            "start": 55.81,
+            "end": 58.73,
+            "lyric": "谁把花心化作泪"
+          },
+          {
+            "start": 59.52,
+            "end": 62.83,
+            "lyric": "谁在梦里永相随"
+          },
+          {
+            "start": 63.82,
+            "end": 66.79,
+            "lyric": "人生这杯酒"
+          },
+          {
+            "start": 67.56,
+            "end": 70.26,
+            "lyric": "怎么喝都是醉"
+          }
+        ]
+      }
+    },
+    {
+      "name": "207473",
+      "status": "fail",
+      "errors": [
+        "生成异常: OutOfMemoryError('CUDA out of memory. Tried to allocate 3.43 GiB. GPU 0 has a total capacity of 23.64 GiB of which 3.27 GiB is free. Including non-PyTorch memory, this process has 20.36 GiB memory in use. Of the allocated memory 14.82 GiB is allocated by PyTorch, and 5.08 GiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://pytorch.org/docs/stable/notes/cuda.html#environment-variables)')"
+      ],
+      "audios": {
+        "structure_audio": {
+          "path": "/home/w-4090/projects/audio_edit/data/audio_svc/207473/445425.m4a"
+        },
+        "timbre_audio": {
+          "path": "/home/w-4090/projects/audio_edit/data/audio_outtune/207473.m4a"
+        },
+        "target_audio": {
+          "path": "/home/w-4090/projects/audio_edit/data/audio_ori/207473.mp3"
+        }
+      },
+      "lyric": {
+        "path": "/home/w-4090/projects/audio_edit/data/lyric/207473.ksc",
+        "raw_segments": 38,
+        "valid_segments": 29,
+        "segments": [
+          {
+            "start": 23.34,
+            "end": 25.04,
+            "lyric": "他们抛弃了我"
+          },
+          {
+            "start": 29.03,
+            "end": 32.29,
+            "lyric": "像歌唱一样就抛弃了我"
+          },
+          {
+            "start": 38.48,
+            "end": 40.48,
+            "lyric": "我是多么爱你"
+          },
+          {
+            "start": 44.04,
+            "end": 47.3,
+            "lyric": "当你沉默的时候我爱你"
+          },
+          {
+            "start": 50.58,
+            "end": 54.96,
+            "lyric": "只是 那些猛烈的情绪"
+          },
+          {
+            "start": 57.42,
+            "end": 61.68,
+            "lyric": "在睡不着的时候折磨着我"
+          },
+          {
+            "start": 64.54,
+            "end": 69.24,
+            "lyric": "我那 早已死去的父亲"
+          },
+          {
+            "start": 71.58,
+            "end": 75.66,
+            "lyric": "在没有星星的夜晚 看着你"
+          },
+          {
+            "start": 81.64,
+            "end": 84.1,
+            "lyric": "我会在夏天开放吗"
+          },
+          {
+            "start": 86.71,
+            "end": 89.93,
+            "lyric": "像你曾经的容颜那样"
+          }
+        ]
+      }
+    },
+    {
+      "name": "213355",
+      "status": "ok",
+      "errors": [],
+      "audios": {
+        "structure_audio": {
+          "path": "/home/w-4090/projects/audio_edit/data/audio_svc/213355/429903.m4a"
+        },
+        "timbre_audio": {
+          "path": "/home/w-4090/projects/audio_edit/data/audio_outtune/213355.m4a"
+        },
+        "target_audio": {
+          "path": "/home/w-4090/projects/audio_edit/data/audio_ori/213355.mp3"
+        }
+      },
+      "lyric": {
+        "path": "/home/w-4090/projects/audio_edit/data/lyric/213355.ksc",
+        "raw_segments": 20,
+        "valid_segments": 19,
+        "segments": [
+          {
+            "start": 6.05,
+            "end": 10.49,
+            "lyric": "还以为你就是我的答案"
+          },
+          {
+            "start": 11.38,
+            "end": 15.56,
+            "lyric": "想不到你只是我的片段"
+          },
+          {
+            "start": 16.13,
+            "end": 25.33,
+            "lyric": "当你离开  黑夜带走了我的天蓝"
+          },
+          {
+            "start": 27.34,
+            "end": 31.95,
+            "lyric": "忘不了你心跳在我耳畔"
+          },
+          {
+            "start": 32.72,
+            "end": 36.96,
+            "lyric": "两个人在风中十指纠缠"
+          },
+          {
+            "start": 37.5,
+            "end": 47.54,
+            "lyric": "满心期待  你和我说好的未来"
+          },
+          {
+            "start": 49.39,
+            "end": 54.08,
+            "lyric": "为何留不住你手心的温暖"
+          },
+          {
+            "start": 54.73,
+            "end": 59.73,
+            "lyric": "为何想不起我原来的勇敢"
+          },
+          {
+            "start": 60.75,
+            "end": 68.63,
+            "lyric": "命运太草率 让我们相遇又分开"
+          },
+          {
+            "start": 71.03,
+            "end": 75.38,
+            "lyric": "那些美好还刻画在心坎"
+          }
+        ]
+      },
+      "generate": {
+        "latent_frames": 4220,
+        "audio_duration": 168.8,
+        "lyric_chars": 233,
+        "time_costs": {
+          "encoder_time_cost": 0.05491042137145996,
+          "diffusion_time_cost": 0.8713071346282959,
+          "diffusion_per_step_time_cost": 0.10891339182853699,
+          "total_time_cost": 0.9262175559997559
+        },
+        "seed": 42,
+        "steps": null,
+        "shift": 3.0,
+        "elapsed": 4.4
+      },
+      "audio": {
+        "path": "/home/w-4090/projects/audio_edit/test_output/batch/213355.wav",
+        "duration": 168.8
+      }
+    },
+    {
+      "name": "220334",
+      "status": "ok",
+      "errors": [],
+      "audios": {
+        "structure_audio": {
+          "path": "/home/w-4090/projects/audio_edit/data/audio_svc/220334/443739.m4a"
+        },
+        "timbre_audio": {
+          "path": "/home/w-4090/projects/audio_edit/data/audio_outtune/220334.m4a"
+        },
+        "target_audio": {
+          "path": "/home/w-4090/projects/audio_edit/data/audio_ori/220334.mp3"
+        }
+      },
+      "lyric": {
+        "path": "/home/w-4090/projects/audio_edit/data/lyric/220334.ksc",
+        "raw_segments": 35,
+        "valid_segments": 34,
+        "segments": [
+          {
+            "start": 25.8,
+            "end": 30.18,
+            "lyric": "无边的空虚涌上心间"
+          },
+          {
+            "start": 31.85,
+            "end": 37.09,
+            "lyric": "只感到 呆坐强忍泪流"
+          },
+          {
+            "start": 38.72,
+            "end": 43.01,
+            "lyric": "从不懂收起心里的真"
+          },
+          {
+            "start": 44.82,
+            "end": 50.05,
+            "lyric": "此刻我 还是强装自然"
+          },
+          {
+            "start": 51.61,
+            "end": 54.08,
+            "lyric": "曾在午夜沉醉"
+          },
+          {
+            "start": 54.86,
+            "end": 57.35,
+            "lyric": "一切多么的美好"
+          },
+          {
+            "start": 58.17,
+            "end": 62.86,
+            "lyric": "无奈我在惭愧这欺骗"
+          },
+          {
+            "start": 63.44,
+            "end": 69.59,
+            "lyric": "拥有命运给我惊喜"
+          },
+          {
+            "start": 70.76,
+            "end": 75.52,
+            "lyric": "不知道也添顾虑"
+          },
+          {
+            "start": 77.14,
+            "end": 82.5,
+            "lyric": "忍痛话别但心里悲伤"
+          }
+        ]
+      },
+      "generate": {
+        "latent_frames": 6689,
+        "audio_duration": 267.56,
+        "lyric_chars": 303,
+        "time_costs": {
+          "encoder_time_cost": 0.07920980453491211,
+          "diffusion_time_cost": 1.2447240352630615,
+          "diffusion_per_step_time_cost": 0.1555905044078827,
+          "total_time_cost": 1.3239338397979736
+        },
+        "seed": 42,
+        "steps": null,
+        "shift": 3.0,
+        "elapsed": 7.2
+      },
+      "audio": {
+        "path": "/home/w-4090/projects/audio_edit/test_output/batch/220334.wav",
+        "duration": 267.56
+      }
+    },
+    {
+      "name": "222504",
+      "status": "fail",
+      "errors": [
+        "生成异常: OutOfMemoryError('CUDA out of memory. Tried to allocate 3.07 GiB. GPU 0 has a total capacity of 23.64 GiB of which 1.11 GiB is free. Including non-PyTorch memory, this process has 22.52 GiB memory in use. Of the allocated memory 16.99 GiB is allocated by PyTorch, and 5.08 GiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://pytorch.org/docs/stable/notes/cuda.html#environment-variables)')"
+      ],
+      "audios": {
+        "structure_audio": {
+          "path": "/home/w-4090/projects/audio_edit/data/audio_svc/222504/443493.m4a"
+        },
+        "timbre_audio": {
+          "path": "/home/w-4090/projects/audio_edit/data/audio_outtune/222504.m4a"
+        },
+        "target_audio": {
+          "path": "/home/w-4090/projects/audio_edit/data/audio_ori/222504.mp3"
+        }
+      },
+      "lyric": {
+        "path": "/home/w-4090/projects/audio_edit/data/lyric/222504.ksc",
+        "raw_segments": 25,
+        "valid_segments": 24,
+        "segments": [
+          {
+            "start": 26.52,
+            "end": 30.78,
+            "lyric": "橘色是牵着你的手心"
+          },
+          {
+            "start": 31.38,
+            "end": 36.32,
+            "lyric": "红色是你留下的唇印"
+          },
+          {
+            "start": 39.52,
+            "end": 43.76,
+            "lyric": "绿色是陪你看的风景"
+          },
+          {
+            "start": 44.36,
+            "end": 48.66,
+            "lyric": "黄色是陪你数的星星"
+          },
+          {
+            "start": 52.48,
+            "end": 56.65,
+            "lyric": "灰色是你离开的背影"
+          },
+          {
+            "start": 57.4,
+            "end": 62.29,
+            "lyric": "蓝色是他从此的心情"
+          },
+          {
+            "start": 65.33,
+            "end": 69.51,
+            "lyric": "黑色是你沉默的回应"
+          },
+          {
+            "start": 70.45,
+            "end": 74.87,
+            "lyric": "白色是他世界的伶仃"
+          },
+          {
+            "start": 76.44,
+            "end": 81.38,
+            "lyric": "查克靠近  一再靠近"
+          },
+          {
+            "start": 82.9,
+            "end": 87.9,
+            "lyric": "却看不清从前熟悉的表情"
+          }
+        ]
+      }
+    },
+    {
+      "name": "225988",
+      "status": "ok",
+      "errors": [],
+      "audios": {
+        "structure_audio": {
+          "path": "/home/w-4090/projects/audio_edit/data/audio_svc/225988/446432.m4a"
+        },
+        "timbre_audio": {
+          "path": "/home/w-4090/projects/audio_edit/data/audio_outtune/225988.m4a"
+        },
+        "target_audio": {
+          "path": "/home/w-4090/projects/audio_edit/data/audio_ori/225988.mp3"
+        }
+      },
+      "lyric": {
+        "path": "/home/w-4090/projects/audio_edit/data/lyric/225988.ksc",
+        "raw_segments": 19,
+        "valid_segments": 18,
+        "segments": [
+          {
+            "start": 15.34,
+            "end": 18.29,
+            "lyric": "请记住时间"
+          },
+          {
+            "start": 18.84,
+            "end": 23.01,
+            "lyric": "如果来到"
+          },
+          {
+            "start": 23.47,
+            "end": 26.0,
+            "lyric": "未说的话"
+          },
+          {
+            "start": 26.38,
+            "end": 30.44,
+            "lyric": "留在万尺天牢"
+          },
+          {
+            "start": 31.5,
+            "end": 33.82,
+            "lyric": "我太骄傲"
+          },
+          {
+            "start": 34.38,
+            "end": 36.48,
+            "lyric": "情愿用笑声"
+          },
+          {
+            "start": 36.72,
+            "end": 39.28,
+            "lyric": "代愁云密布"
+          },
+          {
+            "start": 39.99,
+            "end": 47.22,
+            "lyric": "不讲一声的爱是最好"
+          },
+          {
+            "start": 61.1,
+            "end": 63.74,
+            "lyric": "请记住时间"
+          },
+          {
+            "start": 64.3,
+            "end": 67.73,
+            "lyric": "如果来到"
+          }
+        ]
+      },
+      "generate": {
+        "latent_frames": 3056,
+        "audio_duration": 122.24,
+        "lyric_chars": 110,
+        "time_costs": {
+          "encoder_time_cost": 0.04531669616699219,
+          "diffusion_time_cost": 0.8233065605163574,
+          "diffusion_per_step_time_cost": 0.10291332006454468,
+          "total_time_cost": 0.8686232566833496
+        },
+        "seed": 42,
+        "steps": null,
+        "shift": 3.0,
+        "elapsed": 3.4
+      },
+      "audio": {
+        "path": "/home/w-4090/projects/audio_edit/test_output/batch/225988.wav",
+        "duration": 122.24
+      }
+    },
+    {
+      "name": "229044",
+      "status": "ok",
+      "errors": [],
+      "audios": {
+        "structure_audio": {
+          "path": "/home/w-4090/projects/audio_edit/data/audio_svc/229044/446009.m4a"
+        },
+        "timbre_audio": {
+          "path": "/home/w-4090/projects/audio_edit/data/audio_outtune/229044.m4a"
+        },
+        "target_audio": {
+          "path": "/home/w-4090/projects/audio_edit/data/audio_ori/229044.mp3"
+        }
+      },
+      "lyric": {
+        "path": "/home/w-4090/projects/audio_edit/data/lyric/229044.ksc",
+        "raw_segments": 48,
+        "valid_segments": 41,
+        "segments": [
+          {
+            "start": 20.6,
+            "end": 22.61,
+            "lyric": "在赶月"
+          },
+          {
+            "start": 24.46,
+            "end": 26.0,
+            "lyric": "路低声说"
+          },
+          {
+            "start": 27.96,
+            "end": 29.49,
+            "lyric": "就翻风雪"
+          },
+          {
+            "start": 34.78,
+            "end": 36.99,
+            "lyric": "十一月"
+          },
+          {
+            "start": 38.92,
+            "end": 41.51,
+            "lyric": "游人望乡心切"
+          },
+          {
+            "start": 43.39,
+            "end": 44.6,
+            "lyric": "此际的"
+          },
+          {
+            "start": 46.55,
+            "end": 47.99,
+            "lyric": "空气冷冽"
+          },
+          {
+            "start": 49.66,
+            "end": 53.2,
+            "lyric": "像当天感叹般凄绝"
+          },
+          {
+            "start": 55.26,
+            "end": 56.43,
+            "lyric": "人"
+          },
+          {
+            "start": 56.94,
+            "end": 59.67,
+            "lyric": "在惜别"
+          }
+        ]
+      },
+      "generate": {
+        "latent_frames": 5097,
+        "audio_duration": 203.88,
+        "lyric_chars": 268,
+        "time_costs": {
+          "encoder_time_cost": 0.05647730827331543,
+          "diffusion_time_cost": 0.9194166660308838,
+          "diffusion_per_step_time_cost": 0.11492708325386047,
+          "total_time_cost": 0.9758939743041992
+        },
+        "seed": 42,
+        "steps": null,
+        "shift": 3.0,
+        "elapsed": 5.2
+      },
+      "audio": {
+        "path": "/home/w-4090/projects/audio_edit/test_output/batch/229044.wav",
+        "duration": 203.88
+      }
+    },
+    {
+      "name": "232637",
+      "status": "fail",
+      "errors": [
+        "生成异常: OutOfMemoryError('CUDA out of memory. Tried to allocate 3.01 GiB. GPU 0 has a total capacity of 23.64 GiB of which 1.05 GiB is free. Including non-PyTorch memory, this process has 22.58 GiB memory in use. Of the allocated memory 13.75 GiB is allocated by PyTorch, and 8.37 GiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://pytorch.org/docs/stable/notes/cuda.html#environment-variables)')"
+      ],
+      "audios": {
+        "structure_audio": {
+          "path": "/home/w-4090/projects/audio_edit/data/audio_svc/232637/450934.m4a"
+        },
+        "timbre_audio": {
+          "path": "/home/w-4090/projects/audio_edit/data/audio_outtune/232637.m4a"
+        },
+        "target_audio": {
+          "path": "/home/w-4090/projects/audio_edit/data/audio_ori/232637.mp3"
+        }
+      },
+      "lyric": {
+        "path": "/home/w-4090/projects/audio_edit/data/lyric/232637.ksc",
+        "raw_segments": 32,
+        "valid_segments": 25,
+        "segments": [
+          {
+            "start": 15.96,
+            "end": 17.7,
+            "lyric": "他们抛弃了我"
+          },
+          {
+            "start": 21.38,
+            "end": 24.64,
+            "lyric": "像你经历的那样抛弃了我"
+          },
+          {
+            "start": 30.3,
+            "end": 32.46,
+            "lyric": "我是多么爱你"
+          },
+          {
+            "start": 35.67,
+            "end": 39.04,
+            "lyric": "当你歌唱的时候我爱你"
+          },
+          {
+            "start": 42.18,
+            "end": 46.67,
+            "lyric": "只是 那些猛烈的情绪"
+          },
+          {
+            "start": 49.36,
+            "end": 53.5,
+            "lyric": "在睡不着的时候折磨着我"
+          },
+          {
+            "start": 56.46,
+            "end": 61.06,
+            "lyric": "我那 逐渐下坠的过去"
+          },
+          {
+            "start": 63.66,
+            "end": 67.79,
+            "lyric": "在没有星星的夜里 连着你"
+          },
+          {
+            "start": 73.5,
+            "end": 76.2,
+            "lyric": "我会在夏天开放吗"
+          },
+          {
+            "start": 78.72,
+            "end": 81.96,
+            "lyric": "像你曾经的容颜那样"
+          }
+        ]
+      }
+    },
+    {
+      "name": "257813",
+      "status": "fail",
+      "errors": [
+        "生成异常: OutOfMemoryError('CUDA out of memory. Tried to allocate 3.16 GiB. GPU 0 has a total capacity of 23.64 GiB of which 880.81 MiB is free. Including non-PyTorch memory, this process has 22.78 GiB memory in use. Of the allocated memory 17.31 GiB is allocated by PyTorch, and 5.01 GiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://pytorch.org/docs/stable/notes/cuda.html#environment-variables)')"
+      ],
+      "audios": {
+        "structure_audio": {
+          "path": "/home/w-4090/projects/audio_edit/data/audio_svc/257813/457256.m4a"
+        },
+        "timbre_audio": {
+          "path": "/home/w-4090/projects/audio_edit/data/audio_outtune/257813.m4a"
+        },
+        "target_audio": {
+          "path": "/home/w-4090/projects/audio_edit/data/audio_ori/257813.mp3"
+        }
+      },
+      "lyric": {
+        "path": "/home/w-4090/projects/audio_edit/data/lyric/257813.ksc",
+        "raw_segments": 22,
+        "valid_segments": 21,
+        "segments": [
+          {
+            "start": 42.33,
+            "end": 49.32,
+            "lyric": "天边有一对双星"
+          },
+          {
+            "start": 50.14,
+            "end": 55.53,
+            "lyric": "那是我梦中的眼睛"
+          },
+          {
+            "start": 58.25,
+            "end": 65.66,
+            "lyric": "山中有一片晨雾"
+          },
+          {
+            "start": 66.57,
+            "end": 71.89,
+            "lyric": "那是你昨夜的柔情"
+          },
+          {
+            "start": 74.16,
+            "end": 81.48,
+            "lyric": "我要登上 登上山顶"
+          },
+          {
+            "start": 82.32,
+            "end": 87.21,
+            "lyric": "去寻觅雾中的身影"
+          },
+          {
+            "start": 90.25,
+            "end": 97.58,
+            "lyric": "我要跨上 跨上骏马"
+          },
+          {
+            "start": 98.08,
+            "end": 111.0,
+            "lyric": "去追逐遥远的星星  星星"
+          },
+          {
+            "start": 116.26,
+            "end": 123.46,
+            "lyric": "天边有 一棵大树"
+          },
+          {
+            "start": 124.22,
+            "end": 129.78,
+            "lyric": "那是我心中的绿萌"
+          }
+        ]
+      }
+    }
+  ]
+}

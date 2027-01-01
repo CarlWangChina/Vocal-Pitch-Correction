@@ -223,3 +223,21 @@ pitch_gap = ref_pitch - centers_sorted[0]
 下图展示了某一测试音频第 2 秒处的 F0 曲线分布情况。通过此类图表，可以清晰识别出用户在哪些字词上出现了跑调或节奏滞后。
 <img width="1198" height="508" alt="RMVPE曲线画图" src="https://github.com/user-attachments/assets/76ea5f86-079c-4146-b229-5f207b04cac5" />
 
+
+
+---
+
+## 代码总览（2026-12-31 补充）
+
+参考 `src-path.md`，已从 p40 下载**自己写的代码**（不含第三方源项目、权重、数据、日志），并新增文档 `CODE_OVERVIEW.md`：
+
+- `weight_init/`：可导对齐（NeuralKeypointAligner / NeuralDTWAligner / NeuralAlignmentPipeline）、门控 v9（`gate_model.py`、`train_gate2.py`）、多说话人（`multispk.py`）、F0/重合成辅助（`hybrid_f0.py`、`samoye_resynth_multispk.py`、`sifigan_resynth.py` 等）；内含详细 `weight_init/README.md`
+- `pitchfix_service/`：新版修音服务（`pitchfix_server.py`、`run_pitchfix_job.py`、`uvr_denoise.py`、`web/index.html` 等）
+- `script/`：数据预处理、ACE-Step 微调、`pitchfix/samoye_f0_tune.py` 等脚本
+- `audio_edit/`：RF-APC（`train_rfapc.py` 等）、PitchDiT engine（`pitch_dit/engine/`）、p40 对齐服务（`p40_align.py`、`align_server.py`、`serve_p40.sh`，部署见 `P40_DEPLOY.md`）
+- `audio_align_ace/`、`audio_align_ace_rvq/`：对齐/RVQ-PitchDiT 研究代码
+- 原有 `pitchfix/`（旧版 f0_replace 服务）与 `samoye/`（第三方 SVC 源项目）保持不变
+
+模块 → 代码文件、训练脚本、ckpt 位置、已有结果与口径、缺失项（`weight_init/svc_patch/diff_gate.py` 在 p40 未找到）详见 [`CODE_OVERVIEW.md`](CODE_OVERVIEW.md)。
+
+**检查点下载（Hugging Face）**：https://huggingface.co/karl-wang/Vocal-Pitch-Correction （各 ckpt 链接见 `CODE_OVERVIEW.md` 第 8 节；SaMoye SVC 基础权重见 https://huggingface.co/karl-wang/SaMoyeSVC ）

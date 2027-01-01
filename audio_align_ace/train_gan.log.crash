@@ -1,0 +1,267 @@
+[rank0] 15:52:00 INFO train 15736, val 158, chunk_frames=750
+[rank0] 15:52:04 INFO 模型参数量 135.5M
+[rank0] 15:52:04 INFO code_loss 逐维加权 scale: 权重 min 0.78 max 1.50
+[rank0] 15:52:04 INFO 启用 latent 判别器: lr=1.00e-04 adv_w=1.00 fm_w=2.00 start_step=2000
+[rank0] 15:52:07 INFO 热启动自 /home/w-4090/projects/audio_edit/models/audio_align_ace/ckpts/latest.pt (仅模型权重)
+[rank0] 15:52:39 INFO step 20 epoch 1/300 loss=1.3163 acc=0.4260 lr=1.00e-06 31.8s
+[rank0] 15:53:54 INFO step 40 epoch 1/300 loss=1.3777 acc=0.4024 lr=2.00e-06 48.0s
+[rank0] 15:54:08 INFO step 60 epoch 1/300 loss=1.3374 acc=0.4184 lr=3.00e-06 120.7s
+[rank0] 15:55:43 INFO step 80 epoch 1/300 loss=1.3603 acc=0.4087 lr=4.00e-06 215.7s
+[rank0] 15:57:20 INFO step 100 epoch 1/300 loss=1.3783 acc=0.4007 lr=5.00e-06 312.5s
+[rank0] 15:58:33 INFO step 120 epoch 1/300 loss=1.3714 acc=0.4033 lr=6.00e-06 385.9s
+[rank0] 15:59:57 INFO step 140 epoch 1/300 loss=1.3885 acc=0.3974 lr=7.00e-06 469.9s
+[rank0] 16:00:16 INFO step 160 epoch 1/300 loss=1.3705 acc=0.4045 lr=8.00e-06 489.1s
+[rank0] 16:02:24 INFO step 180 epoch 2/300 loss=1.3443 acc=0.4130 lr=9.00e-06 616.3s
+[rank0] 16:05:39 INFO step 200 epoch 2/300 loss=1.3265 acc=0.4216 lr=1.00e-05 811.8s
+[rank0] 16:07:17 INFO step 220 epoch 2/300 loss=1.3928 acc=0.3936 lr=1.10e-05 910.0s
+[rank0] 16:07:32 INFO step 240 epoch 2/300 loss=1.3775 acc=0.4006 lr=1.20e-05 925.1s
+[rank0] 16:09:49 INFO step 260 epoch 2/300 loss=1.3721 acc=0.4052 lr=1.30e-05 1062.2s
+[rank0] 16:11:58 INFO step 280 epoch 2/300 loss=1.3941 acc=0.3940 lr=1.40e-05 1190.9s
+[rank0] 16:12:22 INFO step 300 epoch 2/300 loss=1.3638 acc=0.4099 lr=1.50e-05 1215.0s
+[rank0] 16:13:57 INFO step 320 epoch 2/300 loss=1.3197 acc=0.4249 lr=1.60e-05 1310.3s
+[rank0] 16:16:45 INFO step 340 epoch 2/300 loss=1.3401 acc=0.4146 lr=1.70e-05 1478.0s
+[rank0] 16:17:03 INFO step 360 epoch 3/300 loss=1.2887 acc=0.4371 lr=1.80e-05 1496.2s
+[rank0] 16:17:21 INFO step 380 epoch 3/300 loss=1.2751 acc=0.4483 lr=1.90e-05 1514.0s
+[rank0] 16:19:47 INFO step 400 epoch 3/300 loss=1.4389 acc=0.3772 lr=2.00e-05 1660.0s
+[rank0] 16:20:18 INFO step 420 epoch 3/300 loss=1.2841 acc=0.4389 lr=2.10e-05 1690.8s
+[rank0] 16:24:26 INFO step 440 epoch 3/300 loss=1.3547 acc=0.4103 lr=2.20e-05 1938.6s
+[rank0] 16:26:00 INFO step 460 epoch 3/300 loss=1.3186 acc=0.4247 lr=2.30e-05 2032.9s
+[rank0] 16:26:18 INFO step 480 epoch 3/300 loss=1.3353 acc=0.4193 lr=2.40e-05 2051.2s
+[rank0] 16:28:33 INFO step 500 epoch 3/300 loss=1.3470 acc=0.4135 lr=2.50e-05 2186.0s
+[rank0] 16:29:21 INFO step 520 epoch 3/300 loss=1.3203 acc=0.4237 lr=2.60e-05 2234.2s
+[rank0] 16:31:13 INFO step 540 epoch 4/300 loss=1.3322 acc=0.4196 lr=2.70e-05 2346.3s
+[rank0] 16:33:38 INFO step 560 epoch 4/300 loss=1.3613 acc=0.4087 lr=2.80e-05 2489.4s
+[rank0] 16:35:05 INFO step 580 epoch 4/300 loss=1.3832 acc=0.4007 lr=2.90e-05 2577.9s
+[rank0] 16:35:32 INFO step 600 epoch 4/300 loss=1.3437 acc=0.4163 lr=3.00e-05 2604.6s
+[rank0] 16:35:54 INFO step 620 epoch 4/300 loss=1.3164 acc=0.4256 lr=3.10e-05 2626.8s
+[rank0] 16:37:29 INFO step 640 epoch 4/300 loss=1.3890 acc=0.3981 lr=3.20e-05 2722.4s
+[rank0] 16:39:44 INFO step 660 epoch 4/300 loss=1.2743 acc=0.4453 lr=3.30e-05 2857.4s
+[rank0] 16:40:04 INFO step 680 epoch 4/300 loss=1.2850 acc=0.4407 lr=3.40e-05 2876.6s
+[rank0] 16:41:30 INFO step 700 epoch 4/300 loss=1.3131 acc=0.4279 lr=3.50e-05 2962.8s
+[rank0] 16:43:19 INFO step 720 epoch 5/300 loss=1.3953 acc=0.3927 lr=3.60e-05 3071.9s
+[rank0] 16:45:33 INFO step 740 epoch 5/300 loss=1.3193 acc=0.4261 lr=3.70e-05 3206.3s
+[rank0] 16:46:38 INFO step 760 epoch 5/300 loss=1.3348 acc=0.4203 lr=3.80e-05 3271.4s
+[rank0] 16:50:56 INFO step 780 epoch 5/300 loss=1.3645 acc=0.4050 lr=3.90e-05 3529.0s
+[rank0] 16:53:05 INFO step 800 epoch 5/300 loss=1.2982 acc=0.4348 lr=4.00e-05 3653.3s
+[rank0] 16:53:38 INFO step 820 epoch 5/300 loss=1.3560 acc=0.4106 lr=4.10e-05 3690.8s
+[rank0] 16:55:38 INFO step 840 epoch 5/300 loss=1.3031 acc=0.4312 lr=4.20e-05 3811.4s
+[rank0] 16:58:08 INFO step 860 epoch 5/300 loss=1.3535 acc=0.4119 lr=4.30e-05 3961.4s
+[rank0] 16:58:28 INFO step 880 epoch 5/300 loss=1.4073 acc=0.3889 lr=4.40e-05 3980.6s
+[rank0] 16:58:56 INFO step 900 epoch 6/300 loss=1.3048 acc=0.4318 lr=4.50e-05 4008.7s
+[rank0] 16:59:12 INFO step 920 epoch 6/300 loss=1.3845 acc=0.4007 lr=4.60e-05 4025.2s
+[rank0] 17:00:02 INFO step 940 epoch 6/300 loss=1.4304 acc=0.3808 lr=4.70e-05 4075.0s
+[rank0] 17:00:51 INFO step 960 epoch 6/300 loss=1.3292 acc=0.4219 lr=4.80e-05 4123.2s
+[rank0] 17:01:07 INFO step 980 epoch 6/300 loss=1.2540 acc=0.4553 lr=4.90e-05 4140.5s
+[rank0] 17:02:32 INFO step 1000 epoch 6/300 loss=1.3490 acc=0.4128 lr=5.00e-05 4224.9s
+[rank0] 17:02:46 INFO eval code loss=1.0596
+[rank0] 17:03:40 INFO 已保存 8/8 个测试样本 codes+latent 到 /home/w-4090/projects/audio_edit/test_output/audio_align_ace/1000
+[rank0] 17:04:31 INFO step 1020 epoch 6/300 loss=1.3406 acc=0.4156 lr=5.10e-05 4344.1s
+[rank0] 17:05:46 INFO step 1040 epoch 6/300 loss=1.2687 acc=0.4480 lr=5.20e-05 4419.2s
+[rank0] 17:08:22 INFO step 1060 epoch 6/300 loss=1.2257 acc=0.4666 lr=5.30e-05 4574.6s
+[rank0] 17:08:44 INFO step 1080 epoch 7/300 loss=1.3022 acc=0.4331 lr=5.40e-05 4597.1s
+[rank0] 17:10:36 INFO step 1100 epoch 7/300 loss=1.4107 acc=0.3890 lr=5.50e-05 4709.0s
+[rank0] 17:11:03 INFO step 1120 epoch 7/300 loss=1.2976 acc=0.4350 lr=5.60e-05 4735.7s
+[rank0] 17:12:15 INFO step 1140 epoch 7/300 loss=1.2278 acc=0.4641 lr=5.70e-05 4807.6s
+[rank0] 17:12:32 INFO step 1160 epoch 7/300 loss=1.4089 acc=0.3885 lr=5.80e-05 4825.1s
+[rank0] 17:15:22 INFO step 1180 epoch 7/300 loss=1.3287 acc=0.4247 lr=5.90e-05 4994.7s
+[rank0] 17:17:26 INFO step 1200 epoch 7/300 loss=1.4229 acc=0.3841 lr=6.00e-05 5118.5s
+[rank0] 17:17:43 INFO step 1220 epoch 7/300 loss=1.3603 acc=0.4079 lr=6.10e-05 5136.3s
+[rank0] 17:18:03 INFO step 1240 epoch 7/300 loss=1.3715 acc=0.4057 lr=6.20e-05 5156.5s
+[rank0] 17:18:24 INFO step 1260 epoch 8/300 loss=1.2949 acc=0.4354 lr=6.30e-05 5177.4s
+[rank0] 17:20:31 INFO step 1280 epoch 8/300 loss=1.2952 acc=0.4363 lr=6.40e-05 5303.3s
+[rank0] 17:20:49 INFO step 1300 epoch 8/300 loss=1.3123 acc=0.4293 lr=6.50e-05 5322.2s
+[rank0] 17:22:54 INFO step 1320 epoch 8/300 loss=1.3610 acc=0.4071 lr=6.60e-05 5447.2s
+[rank0] 17:23:11 INFO step 1340 epoch 8/300 loss=1.3453 acc=0.4166 lr=6.70e-05 5464.3s
+[rank0] 17:25:07 INFO step 1360 epoch 8/300 loss=1.3096 acc=0.4300 lr=6.80e-05 5579.9s
+[rank0] 17:26:10 INFO step 1380 epoch 8/300 loss=1.3044 acc=0.4330 lr=6.90e-05 5642.9s
+[rank0] 17:27:47 INFO step 1400 epoch 8/300 loss=1.3246 acc=0.4235 lr=7.00e-05 5740.0s
+[rank0] 17:28:56 INFO step 1420 epoch 8/300 loss=1.3863 acc=0.3985 lr=7.10e-05 5809.5s
+[rank0] 17:29:17 INFO step 1440 epoch 9/300 loss=1.3013 acc=0.4347 lr=7.20e-05 5830.0s
+[rank0] 17:33:06 INFO step 1460 epoch 9/300 loss=1.2994 acc=0.4340 lr=7.30e-05 6058.7s
+[rank0] 17:33:56 INFO step 1480 epoch 9/300 loss=1.3571 acc=0.4101 lr=7.40e-05 6108.6s
+[rank0] 17:34:12 INFO step 1500 epoch 9/300 loss=1.2882 acc=0.4390 lr=7.50e-05 6124.9s
+[rank0] 17:36:11 INFO step 1520 epoch 9/300 loss=1.3511 acc=0.4135 lr=7.60e-05 6244.5s
+[rank0] 17:36:29 INFO step 1540 epoch 9/300 loss=1.3530 acc=0.4133 lr=7.70e-05 6261.8s
+[rank0] 17:41:38 INFO step 1560 epoch 9/300 loss=1.2879 acc=0.4372 lr=7.80e-05 6570.8s
+[rank0] 17:44:07 INFO step 1580 epoch 9/300 loss=1.3857 acc=0.3976 lr=7.90e-05 6719.6s
+[rank0] 17:44:56 INFO step 1600 epoch 9/300 loss=1.3313 acc=0.4197 lr=8.00e-05 6769.3s
+[rank0] 17:47:47 INFO step 1620 epoch 10/300 loss=1.3408 acc=0.4150 lr=8.10e-05 6940.4s
+[rank0] 17:50:58 INFO step 1640 epoch 10/300 loss=1.3602 acc=0.4079 lr=8.20e-05 7130.6s
+[rank0] 17:51:15 INFO step 1660 epoch 10/300 loss=1.3949 acc=0.3955 lr=8.30e-05 7148.2s
+[rank0] 17:52:38 INFO step 1680 epoch 10/300 loss=1.4428 acc=0.3751 lr=8.40e-05 7231.2s
+[rank0] 17:53:56 INFO step 1700 epoch 10/300 loss=1.4173 acc=0.3852 lr=8.50e-05 7309.0s
+[rank0] 17:55:27 INFO step 1720 epoch 10/300 loss=1.3842 acc=0.3997 lr=8.60e-05 7400.3s
+[rank0] 17:57:15 INFO step 1740 epoch 10/300 loss=1.3655 acc=0.4040 lr=8.70e-05 7508.0s
+[rank0] 17:59:38 INFO step 1760 epoch 10/300 loss=1.4132 acc=0.3876 lr=8.80e-05 7651.4s
+[rank0] 18:00:56 INFO step 1780 epoch 10/300 loss=1.3467 acc=0.4125 lr=8.90e-05 7729.0s
+[rank0] 18:03:11 INFO step 1800 epoch 11/300 loss=1.3496 acc=0.4146 lr=9.00e-05 7864.0s
+[rank0] 18:06:56 INFO step 1820 epoch 11/300 loss=1.3490 acc=0.4122 lr=9.10e-05 8088.8s
+[rank0] 18:07:11 INFO step 1840 epoch 11/300 loss=1.3128 acc=0.4307 lr=9.20e-05 8103.9s
+[rank0] 18:07:47 INFO step 1860 epoch 11/300 loss=1.3633 acc=0.4046 lr=9.30e-05 8140.3s
+[rank0] 18:08:51 INFO step 1880 epoch 11/300 loss=1.2607 acc=0.4503 lr=9.40e-05 8204.3s
+[rank0] 18:10:45 INFO step 1900 epoch 11/300 loss=1.3735 acc=0.4024 lr=9.50e-05 8317.9s
+[rank0] 18:11:56 INFO step 1920 epoch 11/300 loss=1.2700 acc=0.4463 lr=9.60e-05 8389.0s
+[rank0] 18:13:25 INFO step 1940 epoch 11/300 loss=1.3745 acc=0.4042 lr=9.70e-05 8478.4s
+[rank0] 18:13:48 INFO step 1960 epoch 12/300 loss=1.3630 acc=0.4090 lr=9.80e-05 8501.2s
+[rank0] 18:16:30 INFO step 1980 epoch 12/300 loss=1.3982 acc=0.3929 lr=9.90e-05 8662.8s
+[rank3]: Traceback (most recent call last):
+[rank3]:   File "/home/w-4090/projects/audio_edit/audio_align_ace/train.py", line 359, in <module>
+[rank3]:     main()
+[rank3]:   File "/home/w-4090/projects/audio_edit/audio_align_ace/train.py", line 288, in main
+[rank3]:     real = model.dequantize(fsq_codes_ori)              # (B,T,64) on-manifold
+[rank3]:            ^^^^^^^^^^^^^^^^
+[rank3]:   File "/home/w-4090/miniconda3/envs/acestep/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1965, in __getattr__
+[rank3]:     raise AttributeError(
+[rank3]: AttributeError: 'DistributedDataParallel' object has no attribute 'dequantize'
+[rank0]: Traceback (most recent call last):
+[rank0]:   File "/home/w-4090/projects/audio_edit/audio_align_ace/train.py", line 359, in <module>
+[rank0]:     main()
+[rank0]:   File "/home/w-4090/projects/audio_edit/audio_align_ace/train.py", line 288, in main
+[rank0]:     real = model.dequantize(fsq_codes_ori)              # (B,T,64) on-manifold
+[rank0]:            ^^^^^^^^^^^^^^^^
+[rank0]:   File "/home/w-4090/miniconda3/envs/acestep/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1965, in __getattr__
+[rank0]:     raise AttributeError(
+[rank0]: AttributeError: 'DistributedDataParallel' object has no attribute 'dequantize'
+[rank6]: Traceback (most recent call last):
+[rank6]:   File "/home/w-4090/projects/audio_edit/audio_align_ace/train.py", line 359, in <module>
+[rank6]:     main()
+[rank6]:   File "/home/w-4090/projects/audio_edit/audio_align_ace/train.py", line 288, in main
+[rank6]:     real = model.dequantize(fsq_codes_ori)              # (B,T,64) on-manifold
+[rank6]:            ^^^^^^^^^^^^^^^^
+[rank6]:   File "/home/w-4090/miniconda3/envs/acestep/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1965, in __getattr__
+[rank6]:     raise AttributeError(
+[rank6]: AttributeError: 'DistributedDataParallel' object has no attribute 'dequantize'
+[rank1]: Traceback (most recent call last):
+[rank1]:   File "/home/w-4090/projects/audio_edit/audio_align_ace/train.py", line 359, in <module>
+[rank1]:     main()
+[rank1]:   File "/home/w-4090/projects/audio_edit/audio_align_ace/train.py", line 288, in main
+[rank1]:     real = model.dequantize(fsq_codes_ori)              # (B,T,64) on-manifold
+[rank1]:            ^^^^^^^^^^^^^^^^
+[rank1]:   File "/home/w-4090/miniconda3/envs/acestep/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1965, in __getattr__
+[rank1]:     raise AttributeError(
+[rank1]: AttributeError: 'DistributedDataParallel' object has no attribute 'dequantize'
+[rank2]: Traceback (most recent call last):
+[rank2]:   File "/home/w-4090/projects/audio_edit/audio_align_ace/train.py", line 359, in <module>
+[rank2]:     main()
+[rank2]:   File "/home/w-4090/projects/audio_edit/audio_align_ace/train.py", line 288, in main
+[rank2]:     real = model.dequantize(fsq_codes_ori)              # (B,T,64) on-manifold
+[rank2]:            ^^^^^^^^^^^^^^^^
+[rank2]:   File "/home/w-4090/miniconda3/envs/acestep/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1965, in __getattr__
+[rank2]:     raise AttributeError(
+[rank2]: AttributeError: 'DistributedDataParallel' object has no attribute 'dequantize'
+[rank4]: Traceback (most recent call last):
+[rank4]:   File "/home/w-4090/projects/audio_edit/audio_align_ace/train.py", line 359, in <module>
+[rank4]:     main()
+[rank4]:   File "/home/w-4090/projects/audio_edit/audio_align_ace/train.py", line 288, in main
+[rank4]:     real = model.dequantize(fsq_codes_ori)              # (B,T,64) on-manifold
+[rank4]:            ^^^^^^^^^^^^^^^^
+[rank4]:   File "/home/w-4090/miniconda3/envs/acestep/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1965, in __getattr__
+[rank4]:     raise AttributeError(
+[rank4]: AttributeError: 'DistributedDataParallel' object has no attribute 'dequantize'
+[rank5]: Traceback (most recent call last):
+[rank5]:   File "/home/w-4090/projects/audio_edit/audio_align_ace/train.py", line 359, in <module>
+[rank5]:     main()
+[rank5]:   File "/home/w-4090/projects/audio_edit/audio_align_ace/train.py", line 288, in main
+[rank5]:     real = model.dequantize(fsq_codes_ori)              # (B,T,64) on-manifold
+[rank5]:            ^^^^^^^^^^^^^^^^
+[rank5]:   File "/home/w-4090/miniconda3/envs/acestep/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1965, in __getattr__
+[rank5]:     raise AttributeError(
+[rank5]: AttributeError: 'DistributedDataParallel' object has no attribute 'dequantize'
+[rank7]: Traceback (most recent call last):
+[rank7]:   File "/home/w-4090/projects/audio_edit/audio_align_ace/train.py", line 359, in <module>
+[rank7]:     main()
+[rank7]:   File "/home/w-4090/projects/audio_edit/audio_align_ace/train.py", line 288, in main
+[rank7]:     real = model.dequantize(fsq_codes_ori)              # (B,T,64) on-manifold
+[rank7]:            ^^^^^^^^^^^^^^^^
+[rank7]:   File "/home/w-4090/miniconda3/envs/acestep/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1965, in __getattr__
+[rank7]:     raise AttributeError(
+[rank7]: AttributeError: 'DistributedDataParallel' object has no attribute 'dequantize'
+[rank0]:[W913 18:19:05.812352052 ProcessGroupNCCL.cpp:1553] Warning: WARNING: destroy_process_group() was not called before program exit, which can leak resources. For more info, please see https://pytorch.org/docs/stable/distributed.html#shutdown (function operator())
+W0913 18:19:09.279000 2528481 site-packages/torch/distributed/elastic/multiprocessing/api.py:1010] Sending process 2528519 closing signal SIGTERM
+W0913 18:19:09.328000 2528481 site-packages/torch/distributed/elastic/multiprocessing/api.py:1010] Sending process 2528520 closing signal SIGTERM
+W0913 18:19:09.329000 2528481 site-packages/torch/distributed/elastic/multiprocessing/api.py:1010] Sending process 2528521 closing signal SIGTERM
+W0913 18:19:09.329000 2528481 site-packages/torch/distributed/elastic/multiprocessing/api.py:1010] Sending process 2528523 closing signal SIGTERM
+W0913 18:19:09.330000 2528481 site-packages/torch/distributed/elastic/multiprocessing/api.py:1010] Sending process 2528524 closing signal SIGTERM
+W0913 18:19:09.330000 2528481 site-packages/torch/distributed/elastic/multiprocessing/api.py:1010] Sending process 2528525 closing signal SIGTERM
+W0913 18:19:09.330000 2528481 site-packages/torch/distributed/elastic/multiprocessing/api.py:1010] Sending process 2528526 closing signal SIGTERM
+E0913 18:19:11.870000 2528481 site-packages/torch/distributed/elastic/multiprocessing/api.py:984] failed (exitcode: 1) local_rank: 3 (pid: 2528522) of binary: /home/w-4090/miniconda3/envs/acestep/bin/python3.1
+Traceback (most recent call last):
+  File "/home/w-4090/miniconda3/envs/acestep/bin/torchrun", line 6, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/home/w-4090/miniconda3/envs/acestep/lib/python3.12/site-packages/torch/distributed/elastic/multiprocessing/errors/__init__.py", line 362, in wrapper
+    return f(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^
+  File "/home/w-4090/miniconda3/envs/acestep/lib/python3.12/site-packages/torch/distributed/run.py", line 991, in main
+    run(args)
+  File "/home/w-4090/miniconda3/envs/acestep/lib/python3.12/site-packages/torch/distributed/run.py", line 982, in run
+    elastic_launch(
+  File "/home/w-4090/miniconda3/envs/acestep/lib/python3.12/site-packages/torch/distributed/launcher/api.py", line 170, in __call__
+    return launch_agent(self._config, self._entrypoint, list(args))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/w-4090/miniconda3/envs/acestep/lib/python3.12/site-packages/torch/distributed/launcher/api.py", line 317, in launch_agent
+    raise ChildFailedError(
+torch.distributed.elastic.multiprocessing.errors.ChildFailedError: 
+============================================================
+train.py FAILED
+------------------------------------------------------------
+Failures:
+[1]:
+  time      : 2026-09-13_18:19:11
+  host      : sinnet
+  rank      : 0 (local_rank: 0)
+  exitcode  : 1 (pid: 2528519)
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+[2]:
+  time      : 2026-09-13_18:19:11
+  host      : sinnet
+  rank      : 1 (local_rank: 1)
+  exitcode  : 1 (pid: 2528520)
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+[3]:
+  time      : 2026-09-13_18:19:11
+  host      : sinnet
+  rank      : 2 (local_rank: 2)
+  exitcode  : 1 (pid: 2528521)
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+[4]:
+  time      : 2026-09-13_18:19:11
+  host      : sinnet
+  rank      : 4 (local_rank: 4)
+  exitcode  : 1 (pid: 2528523)
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+[5]:
+  time      : 2026-09-13_18:19:11
+  host      : sinnet
+  rank      : 5 (local_rank: 5)
+  exitcode  : 1 (pid: 2528524)
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+[6]:
+  time      : 2026-09-13_18:19:11
+  host      : sinnet
+  rank      : 6 (local_rank: 6)
+  exitcode  : 1 (pid: 2528525)
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+[7]:
+  time      : 2026-09-13_18:19:11
+  host      : sinnet
+  rank      : 7 (local_rank: 7)
+  exitcode  : 1 (pid: 2528526)
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+------------------------------------------------------------
+Root Cause (first observed failure):
+[0]:
+  time      : 2026-09-13_18:19:09
+  host      : sinnet
+  rank      : 3 (local_rank: 3)
+  exitcode  : 1 (pid: 2528522)
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+============================================================

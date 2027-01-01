@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>音频对齐服务</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#171a21; --panel2:#1e222b; --line:#2a2f3a;
+    --fg:#e6e9ef; --dim:#98a0b0; --accent:#4f8cff; --ok:#3ecf8e; --warn:#f0b849; --err:#ff6b6b;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+       font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  .wrap{max-width:860px;margin:0 auto;padding:28px 20px 64px}
+  h1{font-size:21px;margin:0 0 4px;font-weight:600}
+  .sub{color:var(--dim);font-size:13px;margin-bottom:22px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:16px}
+  .card h2{font-size:14px;margin:0 0 14px;color:var(--dim);font-weight:600;letter-spacing:.02em}
+  .drop{border:1.5px dashed var(--line);border-radius:10px;padding:18px 14px;text-align:center;
+        color:var(--dim);cursor:pointer;transition:.15s;font-size:13px}
+  .drop:hover,.drop.over{border-color:var(--accent);color:var(--fg);background:var(--panel2)}
+  .drop.has{border-style:solid;border-color:var(--ok);color:var(--fg);text-align:left}
+  .drop b{color:var(--fg);font-weight:500;display:block;margin-bottom:3px}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media(max-width:620px){.row{grid-template-columns:1fr}}
+  .opts{display:flex;flex-direction:column;gap:11px}
+  label.opt{display:flex;gap:10px;align-items:flex-start;cursor:pointer;font-size:14px}
+  label.opt input{margin:3px 0 0;width:16px;height:16px;accent-color:var(--accent);flex:none}
+  label.opt small{display:block;color:var(--dim);font-size:12px;line-height:1.4;margin-top:2px}
+  button{background:var(--accent);color:#fff;border:0;border-radius:9px;padding:11px 20px;
+         font-size:14.5px;font-weight:500;cursor:pointer;width:100%}
+  button:disabled{background:#2c3341;color:#6b7387;cursor:not-allowed}
+  button.ghost{background:transparent;border:1px solid var(--line);color:var(--fg);width:auto;
+               padding:8px 15px;font-size:13.5px}
+  .status{font-size:13.5px;color:var(--dim);margin-top:12px;min-height:20px}
+  .bar{height:5px;background:var(--panel2);border-radius:3px;overflow:hidden;margin-top:10px;display:none}
+  .bar.on{display:block}
+  .bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .4s ease}
+  .queue{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--dim);
+         padding:9px 12px;background:var(--panel2);border-radius:8px;margin-bottom:14px}
+  .dot{width:7px;height:7px;border-radius:50%;background:#4a5163;flex:none}
+  .dot.live{background:var(--ok);box-shadow:0 0 0 3px rgba(62,207,142,.15)}
+  audio{width:100%;margin-top:12px}
+  a.dl{display:inline-block;margin-top:10px;color:var(--accent);text-decoration:none;font-size:13.5px}
+  a.dl:hover{text-decoration:underline}
+  .err{color:var(--err);font-size:13.5px;margin-top:12px;white-space:pre-wrap;word-break:break-word}
+  #result{display:none}
+  .meta{font-size:12.5px;color:var(--dim);margin-top:8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  .hint{font-size:12px;color:var(--dim);margin-top:6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>音频对齐</h1>
+  <div class="sub">上传跑调人声与参考音频，模型按参考的音准与节奏重建，保留你的音色。</div>
+
+  <div class="queue">
+    <span class="dot" id="qdot"></span>
+    <span id="qtext">正在连接服务…</span>
+  </div>
+
+  <form id="f">
+    <div class="card">
+      <h2>两个输入</h2>
+      <div class="row">
+        <label class="drop" id="d-user">
+          <input type="file" id="user" accept="audio/*" hidden>
+          <b>跑调人声</b><span class="fn">点击选择或拖入（m4a / wav / mp3）</span>
+        </label>
+        <label class="drop" id="d-ref">
+          <input type="file" id="ref" accept="audio/*" hidden>
+          <b>参考音频</b><span class="fn">点击选择或拖入（m4a / wav / mp3）</span>
+        </label>
+      </div>
+      <div class="hint">两者歌词应相同；起止时间、唱速、调门不必一致，服务会自动对齐。</div>
+    </div>
+
+    <div class="card">
+      <h2>处理选项</h2>
+      <div class="opts">
+        <label class="opt">
+          <input type="checkbox" id="opt_enh">
+          <span>精确对齐（f0-DTW）
+            <small>按音高走向逐帧对齐参考，长曲目更准；会增加约 20 秒预处理时间。</small>
+          </span>
+        </label>
+        <label class="opt">
+          <input type="checkbox" id="opt_svc">
+          <span>音色转换（SVC）
+            <small>把参考音频换成你的音色。参考已是你的声音时可关闭以加快速度。</small>
+          </span>
+        </label>
+        <label class="opt">
+          <input type="checkbox" id="opt_key" checked>
+          <span>调门对齐
+            <small>把参考的调门移到你的调上，只移音高、不动音色。</small>
+          </span>
+        </label>
+      </div>
+    </div>
+
+    <button type="submit" id="go">开始处理</button>
+    <div class="status" id="st"></div>
+    <div class="bar" id="bar"><i></i></div>
+  </form>
+
+  <div class="card" id="result">
+    <h2>结果</h2>
+    <audio id="au" controls preload="metadata"></audio>
+    <a class="dl" id="dl" href="#" download>下载 WAV</a>
+    <div class="meta" id="meta"></div>
+  </div>
+  <div class="err" id="err"></div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+let userFile = null, refFile = null;
+
+function bindDrop(boxId, inputId, onSet){
+  const box = $(boxId), inp = $(inputId);
+  box.addEventListener('click', () => inp.click());
+  inp.addEventListener('change', () => { if (inp.files[0]) onSet(inp.files[0]); });
+  ['dragenter','dragover'].forEach(e => box.addEventListener(e, ev => {
+    ev.preventDefault(); box.classList.add('over');
+  }));
+  ['dragleave','drop'].forEach(e => box.addEventListener(e, () => box.classList.remove('over')));
+  box.addEventListener('drop', ev => {
+    ev.preventDefault();
+    const f = ev.dataTransfer.files[0];
+    if (f) onSet(f);
+  });
+}
+function show(boxId, f){
+  const box = $(boxId);
+  box.classList.add('has');
+  box.querySelector('.fn').textContent =
+    f.name + '  ·  ' + (f.size/1048576).toFixed(1) + ' MB';
+}
+bindDrop('#d-user', '#user', f => { userFile = f; show('#d-user', f); });
+bindDrop('#d-ref',  '#ref',  f => { refFile  = f; show('#d-ref',  f); });
+
+// ---- 排队状态轮询 ----
+let pollTimer = null;
+async function poll(){
+  try{
+    const r = await fetch('/status');
+    const d = await r.json();
+    const dot = $('#qdot'), t = $('#qtext');
+    if (d.running && d.running.length){
+      dot.classList.add('live');
+      const mine = d.running.find(j => j.id === myJob);
+      if (mine && mine.state === 'running'){
+        t.textContent = '正在处理你的任务…' + (mine.stage ? ' ' + mine.stage : '');
+      } else {
+        t.textContent = d.running.length === 1
+          ? '有 1 个任务正在处理'
+          : '有 ' + d.running.length + ' 个任务正在处理';
+      }
+    } else {
+      dot.classList.remove('live');
+      t.textContent = '空闲，可以直接处理';
+    }
+    if (queuePos !== null && d.queue_pos !== undefined){
+      // 由服务端算的位置比前端推算更准
+    }
+  }catch(e){
+    $('#qtext').textContent = '状态获取失败，稍后重试';
+    $('#qdot').classList.remove('live');
+  }
+  pollTimer = setTimeout(poll, 2000);
+}
+poll();
+
+// ---- 提交 ----
+let myJob = null, queuePos = null, startedAt = 0, estSec = 0;
+const stageText = {
+  upload: '上传中', queued: '排队中', preprocess: '对齐参考',
+  svc: '音色转换', infer: '模型推理', done: '完成'
+};
+
+$('#f').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  $('#err').textContent = '';
+  if (!userFile || !refFile){ $('#err').textContent = '请先选择两个音频文件'; return; }
+  $('#go').disabled = true;
+  $('#result').style.display = 'none';
+  const opts = {
+    align_enh: $('#opt_enh').checked,
+    svc: $('#opt_svc').checked,
+    align_key: $('#opt_key').checked,
+  };
+  const fd = new FormData();
+  fd.append('user', userFile);
+  fd.append('ref', refFile);
+  fd.append('opts', JSON.stringify(opts));
+
+  try{
+    const r = await fetch('/submit', { method:'POST', body: fd });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+    myJob = d.job; queuePos = d.position;
+    startedAt = Date.now();
+    estSec = d.estimate_s || 90;
+    $('#st').textContent = queuePos > 0
+      ? '已排队，当前第 ' + queuePos + ' 位…'
+      : '开始处理…';
+    $('#bar').classList.add('on');
+    waitJob();
+  }catch(e){
+    $('#err').textContent = '提交失败：' + e.message;
+    $('#go').disabled = false;
+  }
+});
+
+async function waitJob(){
+  try{
+    const r = await fetch('/job/' + myJob);
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+
+    if (d.state === 'queued'){
+      queuePos = d.position;
+      $('#st').textContent = d.position > 0
+        ? '排队中，前面还有 ' + (d.position - 1) + ' 个任务…'
+        : '排队中…';
+      $('#bar').querySelector('i').style.width = '6%';
+      setTimeout(waitJob, 1800);
+      return;
+    }
+    if (d.state === 'failed'){
+      $('#st').textContent = '';
+      $('#err').textContent = '处理失败：' + (d.error || '未知错误');
+      $('#bar').classList.remove('on');
+      $('#go').disabled = false;
+      return;
+    }
+    if (d.state === 'done'){
+      $('#st').textContent = '完成，用时 ' + d.elapsed_s + ' 秒';
+      $('#bar').querySelector('i').style.width = '100%';
+      $('#au').src = '/audio/' + myJob;
+      $('#dl').href = '/audio/' + myJob + '?download=1';
+      $('#dl').download = (d.out_name || 'aligned.wav');
+      $('#meta').textContent =
+        (d.duration_s ? d.duration_s.toFixed(1) + ' 秒 · ' : '') +
+        (d.svr ? d.svr : '') +
+        (d.svc_used ? ' · SVC' : '') +
+        (d.align_enh_used ? ' · f0-DTW 对齐' : '');
+      $('#result').style.display = 'block';
+      $('#go').disabled = false;
+      return;
+    }
+    // running
+    const pct = Math.min(94, Math.round((Date.now() - startedAt) / 1000 / estSec * 100));
+    $('#bar').querySelector('i').style.width = Math.max(8, pct) + '%';
+    $('#st').textContent = '处理中：' + (stageText[d.stage] || d.stage || '推理') +
+                           '（已 ' + d.elapsed_s + ' 秒）';
+    setTimeout(waitJob, 1800);
+  }catch(e){
+    $('#err').textContent = '查询状态失败：' + e.message;
+    $('#go').disabled = false;
+  }
+}
+</script>
+</body>
+</html>
